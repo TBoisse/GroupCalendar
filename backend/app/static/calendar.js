@@ -116,10 +116,12 @@ function renderWeek(map) {
     const blocks = daySegments(map[iso(d)] || [], d).map((seg) => timedBlock(seg, d));
     return `<div class="relative min-w-0 border-l border-stone-200">${slots.join("")}${blocks.join("")}</div>`;
   });
-  return `<div class="card overflow-hidden">
-    <div class="${cols} border-b border-stone-200"><div></div>${head.join("")}</div>
-    <div class="${cols} border-b border-stone-200"><div></div>${allDay.join("")}</div>
-    <div id="week-scroll" class="max-h-[65vh] overflow-y-auto"><div class="${cols}"><div>${labels.join("")}</div>${columns.join("")}</div></div>
+  return `<div id="week-scroll" class="card scrollbar-thin max-h-[70vh] overflow-y-auto">
+    <div class="sticky top-0 z-20 bg-white">
+      <div class="${cols} border-b border-stone-200"><div></div>${head.join("")}</div>
+      <div class="${cols} border-b border-stone-200"><div></div>${allDay.join("")}</div>
+    </div>
+    <div class="${cols}"><div>${labels.join("")}</div>${columns.join("")}</div>
   </div>`;
 }
 

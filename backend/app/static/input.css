@@ -5,6 +5,10 @@
   --color-primary-dark: #E0B871;
   --color-accent: #94B4EB;
   --color-contrast: #4A0000;
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -20,4 +24,16 @@
   .title { @apply text-xl font-semibold text-contrast; }
   .subtitle { @apply text-sm text-stone-500; }
   .dialog { @apply m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-white p-0 text-contrast backdrop:bg-black/40; }
+}
+
+@utility scrollbar-thin {
+  &::-webkit-scrollbar { width: 6px; height: 6px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-button { display: none; }
+  &::-webkit-scrollbar-thumb { background: #d6d3d1; border-radius: 3px; }
+  &::-webkit-scrollbar-thumb:hover { background: #a8a29e; }
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: #d6d3d1 transparent;
+  }
 }
