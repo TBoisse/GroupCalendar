@@ -1,0 +1,307 @@
+const G = window.GROUP;
+const LANG = document.documentElement.lang;
+const format = (options) => new Intl.DateTimeFormat(LANG, options).format;
+const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
+const DAYS = [...Array(7)].map((_, i) => capitalize(format({ weekday: "short" })(new Date(2024, 0, 1 + i))));
+const WEEKDAYS = [...Array(7)].map((_, i) => format({ weekday: "long" })(new Date(2024, 0, 1 + i)));
+const MONTHS = [...Array(12)].map((_, i) => capitalize(format({ month: "long" })(new Date(2024, i, 1))));
+const short = format({ day: "numeric", month: "short" });
+
+const calendar = document.getElementById("calendar");
+const dialog = document.getElementById("item-dialog");
+const form = document.getElementById("item-form");
+const f = form.elements;
+const HOUR = 48; // px per hour in the week grid, matches h-12
+const state = { view: localStorage.getItem("view") || "week", cursor: new Date(), items: [], editing: null };
+
+// Date helpers (local time)
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDay = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const weekStart = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const weekday = (d) => (d.getDay() + 6) % 7;
+const isToday = (d) => iso(d) === iso(new Date());
+
+function range() {
+  const c = state.cursor;
+  if (state.view === "week") return [weekStart(c), addDays(weekStart(c), 6)];
+  if (state.view === "month") return [weekStart(new Date(c.getFullYear(), c.getMonth(), 1)), addDays(weekStart(new Date(c.getFullYear(), c.getMonth() + 1, 0)), 6)];
+  return [new Date(c.getFullYear(), 0, 1), new Date(c.getFullYear(), 11, 31)];
+}
+
+function title() {
+  const c = state.cursor;
+  if (state.view === "year") return String(c.getFullYear());
+  if (state.view === "month") return `${MONTHS[c.getMonth()]} ${c.getFullYear()}`;
+  const [s, e] = range();
+  return `${short(s)} - ${short(e)} ${e.getFullYear()}`;
+}
+
+async function load() {
+  const [s, e] = range();
+  const items = await api("GET", `/api/groups/${G.id}/occurrences?start=${iso(s)}&end=${iso(e)}`);
+  items.forEach((it, i) => (it.index = i));
+  state.items = items;
+  render();
+}
+
+function itemsByDay() {
+  const map = {};
+  for (const it of state.items) {
+    const end = parseDay(it.end);
+    for (let d = parseDay(it.start); d <= end; d = addDays(d, 1)) (map[iso(d)] ||= []).push(it);
+  }
+  return map;
+}
+
+function textColor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150 ? "#4A0000" : "#FFFFFF";
+}
+
+function colors(it) {
+  return it.done
+    ? `border-color:${it.color};background:transparent;color:#4A0000`
+    : `border-color:${it.color};background:${it.color};color:${textColor(it.color)}`;
+}
+
+function chip(it) {
+  const time = it.all_day ? "" : `<span class="opacity-75">${it.start.slice(11, 16)}</span> `;
+  return `<button type="button" data-item="${it.index}" class="block w-full cursor-pointer truncate rounded-md border-2 px-1.5 py-0.5 text-left text-xs font-medium" style="${colors(it)}">${time}${esc(it.title)}</button>`;
+}
+
+// Timed segments of one day, with side by side lanes for overlapping events
+function daySegments(items, day) {
+  const dayStart = day.getTime();
+  const dayEnd = addDays(day, 1).getTime();
+  const segments = items
+    .filter((it) => !it.all_day)
+    .map((it) => ({ it, start: Math.max(new Date(it.start).getTime(), dayStart), end: Math.min(new Date(it.end).getTime(), dayEnd) }))
+    .filter((seg) => seg.start < dayEnd && (seg.end > seg.start || new Date(seg.it.start).getTime() >= dayStart))
+    .sort((a, b) => a.start - b.start);
+  const lanes = [];
+  for (const seg of segments) {
+    seg.lane = lanes.findIndex((end) => end <= seg.start);
+    if (seg.lane < 0) seg.lane = lanes.push(0) - 1;
+    lanes[seg.lane] = Math.max(seg.end, seg.start + 30 * 60000);
+  }
+  return segments.map((seg) => ({ ...seg, lanes: lanes.length }));
+}
+
+function timedBlock(seg, day) {
+  const top = ((seg.start - day.getTime()) / 3600000) * HOUR;
+  const height = Math.max(((seg.end - seg.start) / 3600000) * HOUR, 18);
+  const width = 100 / seg.lanes;
+  const style = `top:${top}px;height:${height}px;left:${seg.lane * width}%;width:${width}%;${colors(seg.it)}`;
+  return `<button type="button" data-item="${seg.it.index}" class="absolute z-10 cursor-pointer overflow-hidden rounded-md border-2 px-1 text-left text-[11px] leading-tight font-medium" style="${style}"><span class="opacity-75">${seg.it.start.slice(11, 16)}</span> ${esc(seg.it.title)}</button>`;
+}
+
+function renderWeek(map) {
+  const [start] = range();
+  const days = DAYS.map((_, i) => addDays(start, i));
+  const cols = "grid grid-cols-[2.75rem_repeat(7,minmax(0,1fr))]";
+  const head = days.map((d, i) => {
+    const num = isToday(d) ? "rounded-full bg-accent px-1.5 font-semibold" : "font-semibold";
+    return `<div class="py-2 text-center text-xs"><span class="block text-stone-500">${DAYS[i]}</span><span class="${num}">${d.getDate()}</span></div>`;
+  });
+  const allDay = days.map((d) => {
+    const items = (map[iso(d)] || []).filter((it) => it.all_day);
+    return `<div data-day="${iso(d)}" class="flex min-h-8 min-w-0 cursor-pointer flex-col gap-0.5 border-l border-stone-200 p-0.5">${items.map(chip).join("")}</div>`;
+  });
+  const hours = [...Array(24).keys()];
+  const labels = hours.map((h) => `<div class="relative h-12"><span class="absolute -top-2 right-1.5 text-[10px] text-stone-400">${h ? `${pad(h)}:00` : ""}</span></div>`);
+  const columns = days.map((d) => {
+    const slots = hours.map((h) => `<div data-day="${iso(d)}" data-hour="${h}" class="h-12 cursor-pointer border-t border-stone-200 hover:bg-stone-50"></div>`);
+    const blocks = daySegments(map[iso(d)] || [], d).map((seg) => timedBlock(seg, d));
+    return `<div class="relative min-w-0 border-l border-stone-200">${slots.join("")}${blocks.join("")}</div>`;
+  });
+  return `<div class="card overflow-hidden">
+    <div class="${cols} border-b border-stone-200"><div></div>${head.join("")}</div>
+    <div class="${cols} border-b border-stone-200"><div></div>${allDay.join("")}</div>
+    <div id="week-scroll" class="max-h-[65vh] overflow-y-auto"><div class="${cols}"><div>${labels.join("")}</div>${columns.join("")}</div></div>
+  </div>`;
+}
+
+function renderMonth(map) {
+  const [start, end] = range();
+  let cells = DAYS.map((n) => `<div class="bg-white py-2 text-center text-xs font-medium text-stone-500">${n}</div>`).join("");
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    const items = map[iso(d)] || [];
+    const muted = d.getMonth() !== state.cursor.getMonth() ? "text-stone-300" : "";
+    const num = isToday(d) ? "self-start rounded-full bg-accent px-1.5 text-xs font-semibold text-contrast" : "px-1 text-xs font-semibold";
+    const more = items.length > 3 ? `<button type="button" data-week="${iso(d)}" class="cursor-pointer px-1 text-left text-xs text-stone-500">${tr("more", { n: items.length - 3 })}</button>` : "";
+    cells += `<div data-day="${iso(d)}" class="flex min-h-20 min-w-0 cursor-pointer flex-col gap-0.5 bg-white p-1 md:min-h-28 ${muted}">
+      <span class="${num}">${d.getDate()}</span>${items.slice(0, 3).map(chip).join("")}${more}
+    </div>`;
+  }
+  return `<div class="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200">${cells}</div>`;
+}
+
+function renderYear(map) {
+  const year = state.cursor.getFullYear();
+  const months = MONTHS.map((name, m) => {
+    let cells = DAYS.map((n) => `<span class="text-[10px] text-stone-400">${n[0]}</span>`).join("");
+    cells += "<span></span>".repeat(weekday(new Date(year, m, 1)));
+    for (let i = 1; i <= new Date(year, m + 1, 0).getDate(); i++) {
+      const d = new Date(year, m, i);
+      const color = map[iso(d)]?.[0]?.color || "transparent";
+      const today = isToday(d) ? "bg-accent font-semibold" : "hover:bg-stone-100";
+      cells += `<button type="button" data-week="${iso(d)}" class="flex cursor-pointer flex-col items-center rounded py-0.5 text-xs ${today}">${i}<span class="size-1 rounded-full" style="background:${color}"></span></button>`;
+    }
+    return `<div class="card p-3">
+      <button type="button" data-month="${m}" class="mb-2 cursor-pointer text-sm font-semibold hover:underline">${name}</button>
+      <div class="grid grid-cols-7 gap-0.5 text-center">${cells}</div>
+    </div>`;
+  });
+  return `<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">${months.join("")}</div>`;
+}
+
+function render() {
+  document.getElementById("period").textContent = title();
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === state.view));
+  const scroll = document.getElementById("week-scroll")?.scrollTop;
+  calendar.innerHTML = { week: renderWeek, month: renderMonth, year: renderYear }[state.view](itemsByDay());
+  const grid = document.getElementById("week-scroll");
+  if (grid) grid.scrollTop = scroll ?? 7 * HOUR;
+}
+
+function setView(view) {
+  state.view = view;
+  localStorage.setItem("view", view);
+  load();
+}
+
+function shift(dir) {
+  const c = state.cursor;
+  if (state.view === "week") state.cursor = addDays(c, 7 * dir);
+  else if (state.view === "month") state.cursor = new Date(c.getFullYear(), c.getMonth() + dir, 1);
+  else state.cursor = new Date(c.getFullYear() + dir, 0, 1);
+  load();
+}
+
+// Item form
+
+const slot = (name) => form.querySelector(`[data-slot=${name}]`);
+const memberName = (id) => G.members.find((m) => m.id === id)?.display_name || tr("former_member");
+
+function openItem(it, day = new Date(), hour) {
+  state.editing = it;
+  const d = iso(day);
+  const timed = !it && hour !== undefined;
+  f.kind.value = it?.kind || (timed ? "event" : "task");
+  f.title.value = it?.title || "";
+  f.all_day.checked = it ? it.all_day : !timed;
+  f.start_date.value = it ? it.series_start.slice(0, 10) : d;
+  f.start_time.value = it ? it.series_start.slice(11, 16) : `${pad(timed ? +hour : 9)}:00`;
+  f.end_date.value = it ? it.series_end.slice(0, 10) : d;
+  f.end_time.value = it ? it.series_end.slice(11, 16) : timed && +hour === 23 ? "23:59" : `${pad(timed ? +hour + 1 : 10)}:00`;
+  f.category_id.value = it?.category_id ?? "";
+  f.recurrence.value = it?.recurrence || "none";
+  f.monthly_mode.value = it?.monthly_mode || "date";
+  f.description.value = it?.description || "";
+  form.querySelectorAll("[name=people]").forEach((cb) => (cb.checked = !!it?.people.includes(+cb.value)));
+  slot("creator").textContent = it ? tr("created_by", { name: memberName(it.creator_id) }) : "";
+  sync();
+  dialog.showModal();
+}
+
+function sync() {
+  const task = f.kind.value === "task";
+  const editing = state.editing;
+  if (task) f.all_day.checked = true;
+  if (f.end_date.value < f.start_date.value) f.end_date.value = f.start_date.value;
+  form.querySelector("[data-event-only]").hidden = task;
+  form.querySelectorAll("[data-timed]").forEach((el) => {
+    el.hidden = f.all_day.checked;
+    el.required = !f.all_day.checked;
+  });
+  form.querySelector("[data-monthly]").hidden = f.recurrence.value !== "monthly";
+  const start = parseDay(f.start_date.value || iso(new Date()));
+  slot("mode-date").textContent = tr("mode_date", { n: start.getDate() });
+  slot("mode-weekday").textContent = tr("mode_weekday", { n: window.T.ordinals[Math.floor((start.getDate() - 1) / 7)], day: WEEKDAYS[weekday(start)] });
+  slot("heading").textContent = tr(`${editing ? "edit" : "new"}_${task ? "task" : "event"}`);
+  slot("people-label").textContent = tr(task ? "assigned_to" : "participants");
+  form.querySelector("[data-action=delete]").hidden = !editing;
+  const done = form.querySelector("[data-action=done]");
+  done.hidden = !editing || editing.kind !== "task";
+  done.textContent = tr(editing?.done ? "mark_not_done" : "mark_done");
+}
+
+async function save(e) {
+  e.preventDefault();
+  const allDay = f.all_day.checked;
+  const body = {
+    kind: f.kind.value,
+    title: f.title.value,
+    description: f.description.value,
+    all_day: allDay,
+    start: `${f.start_date.value}T${allDay ? "00:00" : f.start_time.value}`,
+    end: `${f.end_date.value}T${allDay ? "00:00" : f.end_time.value}`,
+    category_id: f.category_id.value ? +f.category_id.value : null,
+    recurrence: f.recurrence.value,
+    monthly_mode: f.monthly_mode.value,
+    people: [...form.querySelectorAll("[name=people]:checked")].map((cb) => +cb.value),
+  };
+  if (state.editing) await api("PATCH", `/api/items/${state.editing.id}`, body);
+  else await api("POST", `/api/groups/${G.id}/items`, body);
+  dialog.close();
+  load();
+}
+
+async function action(e) {
+  const it = state.editing;
+  const name = e.target.closest("[data-action]")?.dataset.action;
+  if (name === "delete") {
+    if (!confirm(tr(it.recurrence === "none" ? "confirm_delete_item" : "confirm_delete_series"))) return;
+    await api("DELETE", `/api/items/${it.id}`);
+  } else if (name === "done") {
+    await api("POST", `/api/items/${it.id}/done`, { day: it.start.slice(0, 10), done: !it.done });
+  } else return;
+  dialog.close();
+  load();
+}
+
+// Events
+
+form.addEventListener("input", sync);
+form.addEventListener("submit", save);
+form.addEventListener("click", action);
+
+calendar.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-item],[data-week],[data-month],[data-day]");
+  if (!t) return;
+  if (t.dataset.item) openItem(state.items[t.dataset.item]);
+  else if (t.dataset.week) (state.cursor = parseDay(t.dataset.week)), setView("week");
+  else if (t.dataset.month) (state.cursor = new Date(state.cursor.getFullYear(), +t.dataset.month, 1)), setView("month");
+  else openItem(null, parseDay(t.dataset.day), t.dataset.hour);
+});
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-view],[data-shift],[data-today],[data-new]");
+  if (!t) return;
+  if (t.dataset.view) setView(t.dataset.view);
+  else if (t.dataset.shift) shift(+t.dataset.shift);
+  else if (t.hasAttribute("data-today")) (state.cursor = new Date()), load();
+  else {
+    const [s, end] = range();
+    const today = new Date();
+    openItem(null, today >= s && today <= addDays(end, 1) ? today : state.view === "month" ? state.cursor : s);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]") || e.target.closest("input,textarea,select")) return;
+  if (e.key === "ArrowLeft") shift(-1);
+  if (e.key === "ArrowRight") shift(1);
+});
+
+let touch = null;
+calendar.addEventListener("touchstart", (e) => (touch = e.touches[0]), { passive: true });
+calendar.addEventListener("touchend", (e) => {
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touch.clientX;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(t.clientY - touch.clientY)) shift(dx < 0 ? 1 : -1);
+});
+
+load();

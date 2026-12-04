@@ -1,0 +1,83 @@
+import secrets
+from datetime import date, datetime
+
+from sqlalchemy import Column, Date, ForeignKey, String, Table, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+item_people = Table(
+    "item_people",
+    Base.metadata,
+    Column("item_id", ForeignKey("items.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    first_name: Mapped[str] = mapped_column(String(100), default="")
+    photo: Mapped[str | None] = mapped_column(String(255))
+    language: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
+
+
+class Group(Base):
+    __tablename__ = "groups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text, default="")
+    invite_token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(16))
+    memberships: Mapped[list["Membership"]] = relationship(back_populates="group", cascade="all, delete-orphan", order_by="Membership.joined_at")
+    categories: Mapped[list["Category"]] = relationship(cascade="all, delete-orphan", order_by="Category.id")
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    nickname: Mapped[str | None] = mapped_column(String(100))
+    joined_at: Mapped[datetime] = mapped_column(default=datetime.now)
+    group: Mapped[Group] = relationship(back_populates="memberships")
+    user: Mapped[User] = relationship(lazy="joined")
+
+    @property
+    def display_name(self) -> str:
+        return self.nickname or self.user.first_name or self.user.email
+
+
+class Category(Base):
+    __tablename__ = "categories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(50))
+    color: Mapped[str] = mapped_column(String(7))
+
+
+class Item(Base):
+    __tablename__ = "items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
+    creator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(5))  # task | event
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    all_day: Mapped[bool] = mapped_column(default=True)
+    start_at: Mapped[datetime]
+    end_at: Mapped[datetime]
+    recurrence: Mapped[str] = mapped_column(String(7), default="none")  # none | weekly | monthly
+    monthly_mode: Mapped[str] = mapped_column(String(7), default="date")  # date | weekday
+    people: Mapped[list[User]] = relationship(secondary=item_people)
+    category: Mapped[Category | None] = relationship()
+    completions: Mapped[list["Completion"]] = relationship(cascade="all, delete-orphan")
+
+
+class Completion(Base):
+    """A task occurrence marked as done."""
+
+    __tablename__ = "completions"
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar, section %}
+{% block content %}
+<div class="mx-auto max-w-xl space-y-4">
+  <h1 class="title text-2xl">{{ t("profile") }}</h1>
+
+  {% call section(t("photo"), t("photo_sub")) %}
+  <div class="flex items-center gap-4">
+    {{ avatar(user, "size-20 text-2xl") }}
+    <label class="btn btn-primary">{{ t("change_photo") }}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" data-upload="/api/me/photo"></label>
+  </div>
+  {% endcall %}
+
+  {% call section(t("identity")) %}
+  <form data-api="PATCH /api/me" class="space-y-4">
+    <div><label class="label" for="first_name">{{ t("first_name") }}</label><input id="first_name" name="first_name" value="{{ user.first_name }}" required maxlength="100" class="input"></div>
+    <div>
+      <label class="label" for="language">{{ t("language") }}</label>
+      <select id="language" name="language" class="input">
+        {% for code, label in languages.items() %}<option value="{{ code }}" {{ "selected" if code == user.language }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><span class="label">{{ t("email") }}</span><p class="text-sm text-stone-500">{{ user.email }}</p></div>
+    <button class="btn btn-primary">{{ t("save") }}</button>
+  </form>
+  {% endcall %}
+
+  <form method="post" action="/logout"><button class="btn btn-danger">{{ t("sign_out") }}</button></form>
+</div>
+{% endblock %}

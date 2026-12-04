@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar, section %}
+{% block title %}{{ group.name }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-4">
+  <div>
+    <a href="/groups/{{ group.id }}" class="subtitle hover:text-contrast">{{ t("back_to_calendar") }}</a>
+    <h1 class="title text-2xl">{{ t("group_settings") }}</h1>
+  </div>
+
+  {% call section(t("details")) %}
+  <form data-api="PATCH /api/groups/{{ group.id }}" class="space-y-4">
+    <div><label class="label" for="name">{{ t("name") }}</label><input id="name" name="name" value="{{ group.name }}" required maxlength="100" class="input"></div>
+    <div><label class="label" for="description">{{ t("description") }}</label><textarea id="description" name="description" rows="3" class="input">{{ group.description }}</textarea></div>
+    <button class="btn btn-primary">{{ t("save") }}</button>
+  </form>
+  {% endcall %}
+
+  {% call section(t("nickname"), t("nickname_sub")) %}
+  <form data-api="PATCH /api/groups/{{ group.id }}/me" class="flex gap-2">
+    <input name="nickname" value="{{ me.nickname or '' }}" maxlength="100" placeholder="{{ user.first_name }}" class="input">
+    <button class="btn btn-primary">{{ t("save") }}</button>
+  </form>
+  {% endcall %}
+
+  {% call section(t("invite"), t("invite_sub")) %}
+  <div class="flex gap-2">
+    <input id="invite" value="{{ data.invite_url }}" readonly class="input">
+    <button type="button" class="btn btn-accent" data-copy="invite">{{ t("copy") }}</button>
+  </div>
+  {% endcall %}
+
+  {% call section(t("members")) %}
+  <ul class="divide-y divide-stone-100">
+    {% for m in group.memberships %}
+    <li>
+      <button type="button" data-member="{{ m.user_id }}" class="flex w-full items-center gap-3 py-2 text-left">
+        {{ avatar(m.user) }}
+        <span>
+          <span class="block font-medium">{{ m.display_name }}{% if m.user_id == user.id %} <span class="subtitle">({{ t("you") }})</span>{% endif %}</span>
+          {% if m.nickname %}<span class="subtitle">{{ m.user.first_name }}</span>{% endif %}
+        </span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endcall %}
+
+  {% call section(t("colors"), t("colors_sub")) %}
+  <div class="space-y-2">
+    {% for c in group.categories %}
+    <form data-api="PATCH /api/categories/{{ c.id }}" class="flex items-center gap-2">
+      <input type="color" name="color" value="{{ c.color }}" class="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-stone-300 bg-white p-1">
+      <input name="name" value="{{ c.name }}" required maxlength="50" class="input">
+      <button class="btn btn-ghost">{{ t("save") }}</button>
+      <button type="button" class="btn btn-danger" data-delete="/api/categories/{{ c.id }}">{{ t("delete") }}</button>
+    </form>
+    {% endfor %}
+    <form data-api="POST /api/groups/{{ group.id }}/categories" class="flex items-center gap-2 pt-2">
+      <input type="color" name="color" value="#94b4eb" class="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-stone-300 bg-white p-1">
+      <input name="name" required maxlength="50" placeholder="{{ t("new_color_name") }}" class="input">
+      <button class="btn btn-primary">{{ t("add") }}</button>
+    </form>
+  </div>
+  {% endcall %}
+</div>
+{% endblock %}
+{% block scripts %}<script>window.GROUP = {{ data|tojson }};</script>{% endblock %}

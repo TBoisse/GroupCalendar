@@ -1,0 +1,11 @@
+__pycache__/
+node_modules/
+backend/app/static/app.css
+.env
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+backend/.venv/

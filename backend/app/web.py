@@ -1,0 +1,120 @@
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .api import get_group, group_json, join_group
+from .auth import authenticate, create_user, make_token, optional_user, web_user
+from .db import get_db
+from .i18n import DEFAULT_LANGUAGE, LANGUAGES, STRINGS, translate
+from .models import Group, Membership, User
+
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates.env.globals["t"] = pass_context(lambda ctx, key, **values: translate(ctx["lang"], key, **values))
+templates.env.globals["languages"] = LANGUAGES
+router = APIRouter()
+
+
+def render(request: Request, name: str, user: User | None = None, status_code: int = 200, **ctx):
+    lang = user.language if user else ctx.pop("lang", None) or request.query_params.get("lang")
+    lang = lang if lang in LANGUAGES else DEFAULT_LANGUAGE
+    return templates.TemplateResponse(request, name, {"user": user, "lang": lang, "strings": STRINGS[lang], **ctx}, status_code)
+
+
+def safe_next(url: str) -> str:
+    return url if url.startswith("/") and not url.startswith("//") else "/groups"
+
+
+def logged_in(user: User, next_url: str) -> RedirectResponse:
+    response = RedirectResponse(safe_next(next_url), 303)
+    response.set_cookie("token", make_token(user.id), httponly=True, samesite="lax", max_age=60 * 60 * 24 * 365)
+    return response
+
+
+@router.get("/")
+def index(user: User | None = Depends(optional_user)):
+    return RedirectResponse("/groups" if user else "/login")
+
+
+@router.get("/login")
+def login_page(request: Request, next: str = "/groups"):
+    return render(request, "auth.html", mode="login", next=next)
+
+
+@router.post("/login")
+def login(
+    request: Request,
+    email: str = Form(),
+    password: str = Form(),
+    next: str = Form("/groups"),
+    language: str = Form(DEFAULT_LANGUAGE),
+    db: Session = Depends(get_db),
+):
+    user = authenticate(db, email, password)
+    if not user:
+        return render(request, "auth.html", status_code=400, mode="login", next=next, email=email, lang=language, error="error_credentials")
+    return logged_in(user, next)
+
+
+@router.get("/register")
+def register_page(request: Request, next: str = "/groups"):
+    return render(request, "auth.html", mode="register", next=next)
+
+
+@router.post("/register")
+def register(
+    request: Request,
+    email: str = Form(),
+    password: str = Form(),
+    first_name: str = Form(),
+    next: str = Form("/groups"),
+    language: str = Form(DEFAULT_LANGUAGE),
+    db: Session = Depends(get_db),
+):
+    language = language if language in LANGUAGES else DEFAULT_LANGUAGE
+    user = create_user(db, email, password, first_name, language) if len(password) >= 6 else None
+    if not user:
+        error = "error_password_short" if len(password) < 6 else "error_email_taken"
+        ctx = {"mode": "register", "next": next, "email": email, "first_name": first_name, "lang": language, "error": error}
+        return render(request, "auth.html", status_code=400, **ctx)
+    return logged_in(user, next)
+
+
+@router.post("/logout")
+def logout():
+    response = RedirectResponse("/login", 303)
+    response.delete_cookie("token")
+    return response
+
+
+@router.get("/groups")
+def groups_page(request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
+    groups = db.scalars(select(Group).join(Membership).where(Membership.user_id == user.id).order_by(Group.name)).all()
+    return render(request, "groups.html", user, groups=groups)
+
+
+@router.get("/groups/{group_id}")
+def group_page(group_id: int, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
+    group = get_group(db, group_id, user)
+    return render(request, "group.html", user, group=group, data=group_json(group, str(request.base_url)))
+
+
+@router.get("/groups/{group_id}/settings")
+def settings_page(group_id: int, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
+    group = get_group(db, group_id, user)
+    data = group_json(group, str(request.base_url))
+    return render(request, "settings.html", user, group=group, data=data, me=db.get(Membership, (group_id, user.id)))
+
+
+@router.get("/profile")
+def profile_page(request: Request, user: User = Depends(web_user)):
+    return render(request, "profile.html", user)
+
+
+@router.get("/join/{token}")
+def join(token: str, user: User = Depends(web_user), db: Session = Depends(get_db)):
+    return RedirectResponse(f"/groups/{join_group(db, token, user).id}", 303)

@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #EBCB94;
+  --color-primary-dark: #E0B871;
+  --color-accent: #94B4EB;
+  --color-contrast: #4A0000;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50; }
+  .btn-primary { @apply bg-primary text-contrast hover:bg-primary-dark; }
+  .btn-accent { @apply bg-accent text-contrast hover:bg-accent/80; }
+  .btn-ghost { @apply text-contrast hover:bg-contrast/5; }
+  .btn-danger { @apply text-red-700 hover:bg-red-50; }
+  .input { @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-contrast focus:border-contrast focus:outline-none; }
+  .label { @apply mb-1 block text-sm font-medium text-contrast; }
+  .card { @apply rounded-xl border border-stone-200 bg-white; }
+  .title { @apply text-xl font-semibold text-contrast; }
+  .subtitle { @apply text-sm text-stone-500; }
+  .dialog { @apply m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-white p-0 text-contrast backdrop:bg-black/40; }
+}

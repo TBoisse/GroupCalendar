@@ -1,0 +1,45 @@
+{% from "_macros.html" import avatar %}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GroupCalendar{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="min-h-screen bg-stone-50 font-sans text-contrast antialiased">
+  {% if user %}
+  <header class="border-b border-stone-200 bg-white">
+    <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
+      <a href="/groups" class="text-lg font-bold">GroupCalendar</a>
+      <a href="/profile" class="flex items-center gap-2 text-sm font-medium">
+        <span class="hidden sm:inline">{{ user.first_name }}</span>{{ avatar(user, "size-8 text-xs") }}
+      </a>
+    </div>
+  </header>
+  {% endif %}
+  <main class="mx-auto max-w-6xl px-4 py-6">{% block content %}{% endblock %}</main>
+
+  <dialog id="member-dialog" class="dialog max-w-sm">
+    <div class="flex flex-col items-center gap-3 p-6 text-center">
+      <button type="button" data-slot="photo" class="cursor-zoom-in"></button>
+      <div>
+        <p data-slot="name" class="text-lg font-semibold"></p>
+        <p data-slot="first-name" class="subtitle"></p>
+        <p data-slot="email" class="subtitle"></p>
+      </div>
+      <button type="button" class="btn btn-ghost" data-close>{{ t("close") }}</button>
+    </div>
+  </dialog>
+  <dialog id="photo-dialog" class="m-auto max-h-[90vh] max-w-[90vw] bg-transparent p-0 backdrop:bg-black/80">
+    <img alt="" class="max-h-[90vh] max-w-[90vw] rounded-xl object-contain" data-close>
+  </dialog>
+
+  <script>window.T = {{ strings|tojson }};</script>
+  <script src="/static/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

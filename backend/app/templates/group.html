@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}{{ group.name }}{% endblock %}
+{% block content %}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <div class="inline-flex rounded-lg bg-stone-200/70 p-1 text-sm font-medium">
+    {% for v in ["week", "month", "year"] %}
+    <button type="button" data-view="{{ v }}" class="cursor-pointer rounded-md px-4 py-1.5 aria-pressed:bg-white">{{ t(v) }}</button>
+    {% endfor %}
+  </div>
+  <div class="flex gap-2">
+    <button type="button" class="btn btn-ghost" data-today>{{ t("today") }}</button>
+    <button type="button" class="btn btn-primary" data-new>{{ t("new") }}</button>
+  </div>
+</div>
+
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <div class="min-w-0">
+    <h1 class="title truncate text-2xl">{{ group.name }}</h1>
+    {% if group.description %}<p class="subtitle">{{ group.description }}</p>{% endif %}
+  </div>
+  <div class="flex items-center gap-3">
+    <div class="flex -space-x-2">
+      {% for m in group.memberships %}
+      <button type="button" data-member="{{ m.user_id }}" title="{{ m.display_name }}" class="cursor-pointer rounded-full ring-2 ring-stone-50">{{ avatar(m.user, "size-8 text-xs") }}</button>
+      {% endfor %}
+    </div>
+    <a href="/groups/{{ group.id }}/settings" class="btn btn-ghost">{{ t("settings") }}</a>
+  </div>
+</div>
+
+<div class="flex items-center gap-2">
+  <button type="button" data-shift="-1" aria-label="{{ t("previous") }}" class="btn btn-ghost hidden px-2 md:flex">
+    <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div class="min-w-0 flex-1">
+    <h2 id="period" class="mb-3 text-center text-lg font-semibold"></h2>
+    <div id="calendar" class="select-none"></div>
+  </div>
+  <button type="button" data-shift="1" aria-label="{{ t("next") }}" class="btn btn-ghost hidden px-2 md:flex">
+    <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+  </button>
+</div>
+
+<dialog id="item-dialog" class="dialog">
+  <form id="item-form" class="max-h-[85vh] space-y-4 overflow-y-auto p-5">
+    <div>
+      <h2 class="title" data-slot="heading"></h2>
+      <p class="subtitle" data-slot="creator"></p>
+    </div>
+    <div class="grid grid-cols-2 rounded-lg bg-stone-100 p-1 text-sm font-medium">
+      <label class="cursor-pointer rounded-md py-1.5 text-center has-checked:bg-white"><input type="radio" name="kind" value="task" class="sr-only">{{ t("task") }}</label>
+      <label class="cursor-pointer rounded-md py-1.5 text-center has-checked:bg-white"><input type="radio" name="kind" value="event" class="sr-only">{{ t("event") }}</label>
+    </div>
+    <div><label class="label" for="f-title">{{ t("title") }}</label><input id="f-title" name="title" required maxlength="200" class="input"></div>
+    <label class="flex items-center gap-2 text-sm" data-event-only><input type="checkbox" name="all_day" class="size-4 accent-contrast">{{ t("all_day") }}</label>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <span class="label">{{ t("start") }}</span>
+        <input type="date" name="start_date" required class="input">
+        <input type="time" name="start_time" class="input mt-2" data-timed>
+      </div>
+      <div>
+        <span class="label">{{ t("end") }}</span>
+        <input type="date" name="end_date" required class="input">
+        <input type="time" name="end_time" class="input mt-2" data-timed>
+      </div>
+    </div>
+    <div>
+      <label class="label" for="f-category">{{ t("color") }}</label>
+      <select id="f-category" name="category_id" class="input">
+        <option value="">{{ t("default") }}</option>
+        {% for c in group.categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <span class="label" data-slot="people-label"></span>
+      <div class="flex flex-wrap gap-2">
+        {% for m in group.memberships %}
+        <label class="cursor-pointer rounded-full border border-stone-300 px-3 py-1 text-sm has-checked:border-contrast has-checked:bg-primary">
+          <input type="checkbox" name="people" value="{{ m.user_id }}" class="sr-only">{{ m.display_name }}
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <div>
+      <label class="label" for="f-recurrence">{{ t("repeat") }}</label>
+      <select id="f-recurrence" name="recurrence" class="input">
+        <option value="none">{{ t("never") }}</option>
+        <option value="weekly">{{ t("every_week") }}</option>
+        <option value="monthly">{{ t("every_month") }}</option>
+      </select>
+    </div>
+    <div class="space-y-1 text-sm" data-monthly>
+      <label class="flex items-center gap-2"><input type="radio" name="monthly_mode" value="date" class="accent-contrast"><span data-slot="mode-date"></span></label>
+      <label class="flex items-center gap-2"><input type="radio" name="monthly_mode" value="weekday" class="accent-contrast"><span data-slot="mode-weekday"></span></label>
+    </div>
+    <div><label class="label" for="f-description">{{ t("description") }}</label><textarea id="f-description" name="description" rows="3" class="input"></textarea></div>
+    <div class="flex flex-wrap items-center gap-2 pt-2">
+      <button type="button" class="btn btn-danger" data-action="delete">{{ t("delete") }}</button>
+      <button type="button" class="btn btn-accent" data-action="done"></button>
+      <span class="flex-1"></span>
+      <button type="button" class="btn btn-ghost" data-close>{{ t("cancel") }}</button>
+      <button class="btn btn-primary">{{ t("save") }}</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>window.GROUP = {{ data|tojson }};</script>
+<script src="/static/calendar.js"></script>
+{% endblock %}

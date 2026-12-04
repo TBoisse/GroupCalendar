@@ -1,0 +1,353 @@
+import os
+import secrets
+from datetime import date, datetime, time
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from .auth import authenticate, create_user, make_token, optional_user
+from .config import UPLOAD_DIR
+from .db import get_db
+from .models import Category, Completion, Group, Item, Membership, User
+from .recurrence import occurrences
+
+router = APIRouter(prefix="/api")
+
+PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
+DEFAULT_COLOR = "#94B4EB"
+Language = Literal["fr", "en", "es"]
+
+
+def current_user(user: User | None = Depends(optional_user)) -> User:
+    if not user:
+        raise HTTPException(401, "Not authenticated")
+    return user
+
+
+# Serializers
+
+def user_json(u: User) -> dict:
+    return {
+        "id": u.id,
+        "email": u.email,
+        "first_name": u.first_name,
+        "photo_url": f"/uploads/{u.photo}" if u.photo else None,
+        "language": u.language,
+    }
+
+
+def member_json(m: Membership) -> dict:
+    return {**user_json(m.user), "nickname": m.nickname, "display_name": m.display_name}
+
+
+def group_json(g: Group, base_url: str) -> dict:
+    return {
+        "id": g.id,
+        "name": g.name,
+        "description": g.description,
+        "invite_url": f"{base_url}join/{g.invite_token}",
+        "members": [member_json(m) for m in g.memberships],
+        "categories": [{"id": c.id, "name": c.name, "color": c.color} for c in g.categories],
+    }
+
+
+def item_json(item: Item, start: datetime, done_days: set[date]) -> dict:
+    return {
+        "id": item.id,
+        "kind": item.kind,
+        "title": item.title,
+        "description": item.description,
+        "all_day": item.all_day,
+        "start": start.isoformat(),
+        "end": (start + (item.end_at - item.start_at)).isoformat(),
+        "series_start": item.start_at.isoformat(),
+        "series_end": item.end_at.isoformat(),
+        "recurrence": item.recurrence,
+        "monthly_mode": item.monthly_mode,
+        "category_id": item.category_id,
+        "color": item.category.color if item.category else DEFAULT_COLOR,
+        "creator_id": item.creator_id,
+        "people": [u.id for u in item.people],
+        "done": start.date() in done_days,
+    }
+
+
+# Access helpers
+
+def get_group(db: Session, group_id: int, user: User) -> Group:
+    membership = db.get(Membership, (group_id, user.id))
+    if not membership:
+        raise HTTPException(404, "Group not found")
+    return membership.group
+
+
+def get_item(db: Session, item_id: int, user: User) -> Item:
+    item = db.get(Item, item_id)
+    if not item:
+        raise HTTPException(404, "Item not found")
+    get_group(db, item.group_id, user)
+    return item
+
+
+def get_category(db: Session, category_id: int, user: User) -> Category:
+    category = db.get(Category, category_id)
+    if not category:
+        raise HTTPException(404, "Category not found")
+    get_group(db, category.group_id, user)
+    return category
+
+
+def join_group(db: Session, token: str, user: User) -> Group:
+    group = db.scalar(select(Group).where(Group.invite_token == token))
+    if not group:
+        raise HTTPException(404, "Invalid invite link")
+    if not db.get(Membership, (group.id, user.id)):
+        db.add(Membership(group_id=group.id, user_id=user.id))
+        db.commit()
+    return group
+
+
+# Auth and profile
+
+class RegisterIn(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=6)
+    first_name: str = Field(min_length=1, max_length=100)
+    language: Language = "fr"
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+@router.post("/auth/register")
+def register(data: RegisterIn, db: Session = Depends(get_db)):
+    user = create_user(db, data.email, data.password, data.first_name, data.language)
+    if not user:
+        raise HTTPException(409, "Email already registered")
+    return {"token": make_token(user.id), "user": user_json(user)}
+
+
+@router.post("/auth/login")
+def login(data: LoginIn, db: Session = Depends(get_db)):
+    user = authenticate(db, data.email, data.password)
+    if not user:
+        raise HTTPException(401, "Invalid email or password")
+    return {"token": make_token(user.id), "user": user_json(user)}
+
+
+class ProfileIn(BaseModel):
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    language: Language | None = None
+
+
+@router.get("/me")
+def me(user: User = Depends(current_user)):
+    return user_json(user)
+
+
+@router.patch("/me")
+def update_me(data: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if data.first_name is not None:
+        user.first_name = data.first_name.strip()
+    if data.language is not None:
+        user.language = data.language
+    db.commit()
+    return user_json(user)
+
+
+@router.post("/me/photo")
+def upload_photo(file: UploadFile, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ext = PHOTO_TYPES.get(file.content_type)
+    if not ext:
+        raise HTTPException(415, "Unsupported image type")
+    content = file.file.read(5_000_001)
+    if len(content) > 5_000_000:
+        raise HTTPException(413, "Image too large (5 MB max)")
+    name = f"{secrets.token_hex(12)}.{ext}"
+    with open(os.path.join(UPLOAD_DIR, name), "wb") as f:
+        f.write(content)
+    if user.photo:
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, user.photo))
+        except OSError:
+            pass
+    user.photo = name
+    db.commit()
+    return user_json(user)
+
+
+# Groups
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str = ""
+
+
+class NicknameIn(BaseModel):
+    nickname: str = Field(default="", max_length=100)
+
+
+class CategoryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+@router.get("/groups")
+def list_groups(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    groups = db.scalars(select(Group).join(Membership).where(Membership.user_id == user.id).order_by(Group.name))
+    return [group_json(g, str(request.base_url)) for g in groups]
+
+
+@router.post("/groups")
+def create_group(data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = Group(name=data.name.strip(), description=data.description.strip())
+    group.memberships.append(Membership(user=user))
+    db.add(group)
+    db.commit()
+    return group_json(group, str(request.base_url))
+
+
+@router.get("/groups/{group_id}")
+def read_group(group_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return group_json(get_group(db, group_id, user), str(request.base_url))
+
+
+@router.patch("/groups/{group_id}")
+def update_group(group_id: int, data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = get_group(db, group_id, user)
+    group.name, group.description = data.name.strip(), data.description.strip()
+    db.commit()
+    return group_json(group, str(request.base_url))
+
+
+@router.patch("/groups/{group_id}/me")
+def update_nickname(group_id: int, data: NicknameIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    get_group(db, group_id, user)
+    membership = db.get(Membership, (group_id, user.id))
+    membership.nickname = data.nickname.strip() or None
+    db.commit()
+    return member_json(membership)
+
+
+@router.post("/join/{token}")
+def join(token: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return group_json(join_group(db, token, user), str(request.base_url))
+
+
+@router.post("/groups/{group_id}/categories")
+def create_category(group_id: int, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    get_group(db, group_id, user)
+    category = Category(group_id=group_id, name=data.name.strip(), color=data.color.lower())
+    db.add(category)
+    db.commit()
+    return {"id": category.id, "name": category.name, "color": category.color}
+
+
+@router.patch("/categories/{category_id}")
+def update_category(category_id: int, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    category = get_category(db, category_id, user)
+    category.name, category.color = data.name.strip(), data.color.lower()
+    db.commit()
+    return {"id": category.id, "name": category.name, "color": category.color}
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(category_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(get_category(db, category_id, user))
+    db.commit()
+
+
+# Items
+
+class ItemIn(BaseModel):
+    kind: Literal["task", "event"]
+    title: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    all_day: bool = True
+    start: datetime
+    end: datetime
+    category_id: int | None = None
+    recurrence: Literal["none", "weekly", "monthly"] = "none"
+    monthly_mode: Literal["date", "weekday"] = "date"
+    people: list[int] = []
+
+
+class DoneIn(BaseModel):
+    day: date
+    done: bool
+
+
+def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
+    all_day = data.all_day or data.kind == "task"
+    start, end = data.start.replace(tzinfo=None), data.end.replace(tzinfo=None)
+    if all_day:
+        start, end = datetime.combine(start.date(), time.min), datetime.combine(end.date(), time.min)
+    if end < start:
+        raise HTTPException(422, "End must be after start")
+    if data.category_id is not None and data.category_id not in {c.id for c in group.categories}:
+        raise HTTPException(422, "Unknown category")
+    members = {m.user_id: m.user for m in group.memberships}
+    item.kind, item.title, item.description = data.kind, data.title.strip(), data.description.strip()
+    item.all_day, item.start_at, item.end_at = all_day, start, end
+    item.category_id, item.recurrence, item.monthly_mode = data.category_id, data.recurrence, data.monthly_mode
+    item.people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
+
+
+@router.get("/groups/{group_id}/occurrences")
+def list_occurrences(group_id: int, start: date, end: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    get_group(db, group_id, user)
+    if (end - start).days > 400:
+        raise HTTPException(422, "Range too large")
+    range_start, range_end = datetime.combine(start, time.min), datetime.combine(end, time.max)
+    items = db.scalars(
+        select(Item)
+        .where(Item.group_id == group_id, Item.start_at <= range_end)
+        .options(selectinload(Item.people), selectinload(Item.completions), selectinload(Item.category))
+    )
+    result = []
+    for item in items:
+        done_days = {c.day for c in item.completions}
+        result += [item_json(item, s, done_days) for s in occurrences(item, range_start, range_end)]
+    return sorted(result, key=lambda o: (o["start"], o["title"]))
+
+
+@router.post("/groups/{group_id}/items")
+def create_item(group_id: int, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = get_group(db, group_id, user)
+    item = Item(group_id=group_id, creator_id=user.id)
+    apply_item(db, item, data, group)
+    db.add(item)
+    db.commit()
+    return item_json(item, item.start_at, set())
+
+
+@router.patch("/items/{item_id}")
+def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = get_item(db, item_id, user)
+    apply_item(db, item, data, get_group(db, item.group_id, user))
+    db.commit()
+    return item_json(item, item.start_at, {c.day for c in item.completions})
+
+
+@router.delete("/items/{item_id}", status_code=204)
+def delete_item(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(get_item(db, item_id, user))
+    db.commit()
+
+
+@router.post("/items/{item_id}/done", status_code=204)
+def set_done(item_id: int, data: DoneIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = get_item(db, item_id, user)
+    if item.kind != "task":
+        raise HTTPException(422, "Only tasks can be marked as done")
+    completion = db.get(Completion, (item_id, data.day))
+    if data.done and not completion:
+        db.add(Completion(item_id=item_id, day=data.day))
+    elif not data.done and completion:
+        db.delete(completion)
+    db.commit()

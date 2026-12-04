@@ -1,0 +1,4 @@
+node_modules
+__pycache__
+app/static/app.css
+.venv
