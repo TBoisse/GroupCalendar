@@ -6,10 +6,12 @@ const DAYS = [...Array(7)].map((_, i) => capitalize(format({ weekday: "short" })
 const WEEKDAYS = [...Array(7)].map((_, i) => format({ weekday: "long" })(new Date(2024, 0, 1 + i)));
 const MONTHS = [...Array(12)].map((_, i) => capitalize(format({ month: "long" })(new Date(2024, i, 1))));
 const short = format({ day: "numeric", month: "short" });
+const longDay = format({ weekday: "long", day: "numeric", month: "long" });
 
 const calendar = document.getElementById("calendar");
 const dialog = document.getElementById("item-dialog");
 const form = document.getElementById("item-form");
+const view = document.getElementById("item-view");
 const f = form.elements;
 const HOUR = 48; // px per hour in the week grid, matches h-12
 const state = { view: localStorage.getItem("view") || "week", cursor: new Date(), items: [], editing: null };
@@ -182,12 +184,53 @@ function shift(dir) {
   load();
 }
 
-// Item form
+// Item details and form
 
-const slot = (name) => form.querySelector(`[data-slot=${name}]`);
+const slot = (name) => dialog.querySelector(`[data-slot=${name}]`);
 const memberName = (id) => G.members.find((m) => m.id === id)?.display_name || tr("former_member");
 
-function openItem(it, day = new Date(), hour) {
+function showPanel(name) {
+  view.hidden = name !== "view";
+  form.hidden = name !== "form";
+}
+
+function when(it) {
+  const s = new Date(it.start);
+  const e = new Date(it.end);
+  const sameDay = iso(s) === iso(e);
+  const time = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  let text;
+  if (it.all_day) text = sameDay ? longDay(s) : `${longDay(s)} - ${longDay(e)}`;
+  else if (sameDay) text = `${longDay(s)}, ${time(s)} - ${time(e)}`;
+  else text = `${longDay(s)} ${time(s)} - ${longDay(e)} ${time(e)}`;
+  const repeat = { weekly: "every_week", monthly: "every_month" }[it.recurrence];
+  return capitalize(text) + (repeat ? ` · ${tr(repeat)}` : "");
+}
+
+function openItem(it, day, hour) {
+  if (!it) return openForm(null, day, hour);
+  state.editing = it;
+  slot("view-color").style.background = it.color;
+  slot("view-title").textContent = it.title;
+  slot("view-when").textContent = when(it);
+  slot("view-creator").textContent = tr("created_by", { name: memberName(it.creator_id) });
+  slot("view-description").textContent = it.description;
+  slot("view-description").hidden = !it.description;
+  slot("view-people-label").textContent = tr(it.kind === "task" ? "assigned_to" : "participants");
+  slot("view-people").innerHTML = it.people
+    .map((id) => `<span class="rounded-full border border-contrast bg-primary px-3 py-1 text-sm">${esc(memberName(id))}</span>`)
+    .join("");
+  slot("view-people-block").hidden = !it.people.length;
+  view.querySelector("[data-action=delete]").hidden = !it.can_edit;
+  view.querySelector("[data-action=edit]").hidden = !it.can_edit;
+  const done = view.querySelector("[data-action=done]");
+  done.hidden = it.kind !== "task";
+  done.textContent = tr(it.done ? "mark_not_done" : "mark_done");
+  showPanel("view");
+  if (!dialog.open) dialog.showModal();
+}
+
+function openForm(it, day = new Date(), hour) {
   state.editing = it;
   const d = iso(day);
   const timed = !it && hour !== undefined;
@@ -205,7 +248,8 @@ function openItem(it, day = new Date(), hour) {
   form.querySelectorAll("[name=people]").forEach((cb) => (cb.checked = !!it?.people.includes(+cb.value)));
   slot("creator").textContent = it ? tr("created_by", { name: memberName(it.creator_id) }) : "";
   sync();
-  dialog.showModal();
+  showPanel("form");
+  if (!dialog.open) dialog.showModal();
 }
 
 function sync() {
@@ -224,10 +268,6 @@ function sync() {
   slot("mode-weekday").textContent = tr("mode_weekday", { n: window.T.ordinals[Math.floor((start.getDate() - 1) / 7)], day: WEEKDAYS[weekday(start)] });
   slot("heading").textContent = tr(`${editing ? "edit" : "new"}_${task ? "task" : "event"}`);
   slot("people-label").textContent = tr(task ? "assigned_to" : "participants");
-  form.querySelector("[data-action=delete]").hidden = !editing;
-  const done = form.querySelector("[data-action=done]");
-  done.hidden = !editing || editing.kind !== "task";
-  done.textContent = tr(editing?.done ? "mark_not_done" : "mark_done");
 }
 
 async function save(e) {
@@ -254,6 +294,8 @@ async function save(e) {
 async function action(e) {
   const it = state.editing;
   const name = e.target.closest("[data-action]")?.dataset.action;
+  if (name === "edit") return openForm(it);
+  if (name === "cancel") return it ? openItem(it) : dialog.close();
   if (name === "delete") {
     if (!confirm(tr(it.recurrence === "none" ? "confirm_delete_item" : "confirm_delete_series"))) return;
     await api("DELETE", `/api/items/${it.id}`);
@@ -268,7 +310,7 @@ async function action(e) {
 
 form.addEventListener("input", sync);
 form.addEventListener("submit", save);
-form.addEventListener("click", action);
+dialog.addEventListener("click", action);
 
 calendar.addEventListener("click", (e) => {
   const t = e.target.closest("[data-item],[data-week],[data-month],[data-day]");

@@ -85,5 +85,13 @@
   "mark_not_done": "Marquer comme non faite",
   "confirm_delete_item": "Supprimer cet élément ?",
   "confirm_delete_series": "Supprimer cet élément et toutes ses répétitions ?",
-  "more": "+{n} de plus"
+  "more": "+{n} de plus",
+  "edit": "Modifier",
+  "who_can_edit": "Qui peut modifier",
+  "who_can_edit_sub": "Qui peut modifier et supprimer les tâches et événements.",
+  "edit_policy_all": "Tout le monde",
+  "edit_policy_creator": "Seulement le créateur",
+  "auto_list": "Listes automatiques",
+  "auto_list_sub": "Dans une description, une ligne commençant par - * ! ? ou + reprend le même caractère après un retour à la ligne.",
+  "auto_list_enable": "Activer"
 }

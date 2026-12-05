@@ -30,6 +30,8 @@ class Group(Base):
     name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
     invite_token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(16))
+    auto_list: Mapped[bool] = mapped_column(default=True, server_default="true")  # continue "-*!?+" lines in descriptions
+    edit_policy: Mapped[str] = mapped_column(String(7), default="all", server_default="all")  # all | creator
     memberships: Mapped[list["Membership"]] = relationship(back_populates="group", cascade="all, delete-orphan", order_by="Membership.joined_at")
     categories: Mapped[list["Category"]] = relationship(cascade="all, delete-orphan", order_by="Category.id")
 

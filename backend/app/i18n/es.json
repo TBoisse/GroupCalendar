@@ -85,5 +85,13 @@
   "mark_not_done": "Marcar como no hecha",
   "confirm_delete_item": "¿Eliminar este elemento?",
   "confirm_delete_series": "¿Eliminar este elemento y todas sus repeticiones?",
-  "more": "+{n} más"
+  "more": "+{n} más",
+  "edit": "Editar",
+  "who_can_edit": "Quién puede editar",
+  "who_can_edit_sub": "Quién puede editar y eliminar las tareas y eventos.",
+  "edit_policy_all": "Todos",
+  "edit_policy_creator": "Solo el creador",
+  "auto_list": "Listas automáticas",
+  "auto_list_sub": "En una descripción, una línea que empieza por - * ! ? o + repite el mismo carácter tras un salto de línea.",
+  "auto_list_enable": "Activar"
 }

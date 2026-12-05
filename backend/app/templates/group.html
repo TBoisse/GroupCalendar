@@ -15,16 +15,18 @@
 
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
   <div class="min-w-0">
-    <h1 class="title truncate text-2xl">{{ group.name }}</h1>
-    {% if group.description %}<p class="subtitle">{{ group.description }}</p>{% endif %}
-  </div>
-  <div class="flex items-center gap-3">
-    <div class="flex -space-x-2">
-      {% for m in group.memberships %}
-      <button type="button" data-member="{{ m.user_id }}" title="{{ m.display_name }}" class="cursor-pointer rounded-full ring-2 ring-stone-50">{{ avatar(m.user, "size-8 text-xs") }}</button>
-      {% endfor %}
+    <div class="flex items-center gap-1">
+      <h1 class="title truncate text-2xl">{{ group.name }}</h1>
+      <a href="/groups/{{ group.id }}/settings" title="{{ t("settings") }}" aria-label="{{ t("settings") }}" class="btn btn-ghost shrink-0 p-1.5">
+        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </a>
     </div>
-    <a href="/groups/{{ group.id }}/settings" class="btn btn-ghost">{{ t("settings") }}</a>
+    {% if group.description %}<p class="subtitle whitespace-pre-line">{{ group.description }}</p>{% endif %}
+  </div>
+  <div class="flex -space-x-2">
+    {% for m in group.memberships %}
+    <button type="button" data-member="{{ m.user_id }}" title="{{ m.display_name }}" class="cursor-pointer rounded-full ring-2 ring-stone-50">{{ avatar(m.user, "size-8 text-xs") }}</button>
+    {% endfor %}
   </div>
 </div>
 
@@ -33,7 +35,15 @@
     <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
   </button>
   <div class="min-w-0 flex-1">
-    <h2 id="period" class="mb-3 text-center text-lg font-semibold"></h2>
+    <div class="mb-3 flex items-center justify-center gap-2">
+      <button type="button" data-shift="-1" aria-label="{{ t("previous") }}" class="btn btn-ghost px-2 md:hidden">
+        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h2 id="period" class="text-center text-lg font-semibold"></h2>
+      <button type="button" data-shift="1" aria-label="{{ t("next") }}" class="btn btn-ghost px-2 md:hidden">
+        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </div>
     <div id="calendar" class="select-none"></div>
   </div>
   <button type="button" data-shift="1" aria-label="{{ t("next") }}" class="btn btn-ghost hidden px-2 md:flex">
@@ -42,6 +52,28 @@
 </div>
 
 <dialog id="item-dialog" class="dialog">
+  <div id="item-view" class="max-h-[85vh] space-y-4 overflow-y-auto p-5">
+    <div>
+      <div class="flex items-center gap-2">
+        <span data-slot="view-color" class="size-3 shrink-0 rounded-full"></span>
+        <h2 class="title break-words" data-slot="view-title"></h2>
+      </div>
+      <p class="subtitle" data-slot="view-when"></p>
+      <p class="subtitle" data-slot="view-creator"></p>
+    </div>
+    <p class="text-sm break-words whitespace-pre-line" data-slot="view-description"></p>
+    <div data-slot="view-people-block">
+      <span class="label" data-slot="view-people-label"></span>
+      <div class="flex flex-wrap gap-2" data-slot="view-people"></div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 pt-2">
+      <button type="button" class="btn btn-danger" data-action="delete">{{ t("delete") }}</button>
+      <button type="button" class="btn btn-accent" data-action="done"></button>
+      <span class="flex-1"></span>
+      <button type="button" class="btn btn-ghost" data-close>{{ t("close") }}</button>
+      <button type="button" class="btn btn-primary" data-action="edit">{{ t("edit") }}</button>
+    </div>
+  </div>
   <form id="item-form" class="max-h-[85vh] space-y-4 overflow-y-auto p-5">
     <div>
       <h2 class="title" data-slot="heading"></h2>
@@ -94,12 +126,10 @@
       <label class="flex items-center gap-2"><input type="radio" name="monthly_mode" value="date" class="accent-contrast"><span data-slot="mode-date"></span></label>
       <label class="flex items-center gap-2"><input type="radio" name="monthly_mode" value="weekday" class="accent-contrast"><span data-slot="mode-weekday"></span></label>
     </div>
-    <div><label class="label" for="f-description">{{ t("description") }}</label><textarea id="f-description" name="description" rows="3" class="input"></textarea></div>
+    <div><label class="label" for="f-description">{{ t("description") }}</label><textarea id="f-description" name="description" rows="3" class="input" data-autolist></textarea></div>
     <div class="flex flex-wrap items-center gap-2 pt-2">
-      <button type="button" class="btn btn-danger" data-action="delete">{{ t("delete") }}</button>
-      <button type="button" class="btn btn-accent" data-action="done"></button>
       <span class="flex-1"></span>
-      <button type="button" class="btn btn-ghost" data-close>{{ t("cancel") }}</button>
+      <button type="button" class="btn btn-ghost" data-action="cancel">{{ t("cancel") }}</button>
       <button class="btn btn-primary">{{ t("save") }}</button>
     </div>
   </form>

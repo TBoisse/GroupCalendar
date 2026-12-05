@@ -11,7 +11,25 @@
   {% call section(t("details")) %}
   <form data-api="PATCH /api/groups/{{ group.id }}" class="space-y-4">
     <div><label class="label" for="name">{{ t("name") }}</label><input id="name" name="name" value="{{ group.name }}" required maxlength="100" class="input"></div>
-    <div><label class="label" for="description">{{ t("description") }}</label><textarea id="description" name="description" rows="3" class="input">{{ group.description }}</textarea></div>
+    <div><label class="label" for="description">{{ t("description") }}</label><textarea id="description" name="description" rows="3" class="input" data-autolist>{{ group.description }}</textarea></div>
+    <button class="btn btn-primary">{{ t("save") }}</button>
+  </form>
+  {% endcall %}
+
+  {% call section(t("who_can_edit"), t("who_can_edit_sub")) %}
+  <form data-api="PATCH /api/groups/{{ group.id }}" class="flex gap-2">
+    <select name="edit_policy" class="input">
+      <option value="all"{% if group.edit_policy == "all" %} selected{% endif %}>{{ t("edit_policy_all") }}</option>
+      <option value="creator"{% if group.edit_policy == "creator" %} selected{% endif %}>{{ t("edit_policy_creator") }}</option>
+    </select>
+    <button class="btn btn-primary">{{ t("save") }}</button>
+  </form>
+  {% endcall %}
+
+  {% call section(t("auto_list"), t("auto_list_sub")) %}
+  <form data-api="PATCH /api/groups/{{ group.id }}" class="flex items-center justify-between gap-2">
+    <input type="hidden" name="auto_list" value="false">
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="auto_list" value="true" class="size-4 accent-contrast"{% if group.auto_list %} checked{% endif %}>{{ t("auto_list_enable") }}</label>
     <button class="btn btn-primary">{{ t("save") }}</button>
   </form>
   {% endcall %}

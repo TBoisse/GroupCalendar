@@ -38,6 +38,14 @@
     <h2 class="title">{{ t("new_group") }}</h2>
     <div><label class="label" for="g-name">{{ t("name") }}</label><input id="g-name" name="name" required maxlength="100" class="input"></div>
     <div><label class="label" for="g-desc">{{ t("description") }}</label><textarea id="g-desc" name="description" rows="3" class="input"></textarea></div>
+    <div>
+      <label class="label" for="g-policy">{{ t("who_can_edit") }}</label>
+      <select id="g-policy" name="edit_policy" class="input">
+      <option value="all">{{ t("edit_policy_all") }}</option>
+      <option value="creator">{{ t("edit_policy_creator") }}</option>
+    </select>
+      <p class="subtitle mt-1">{{ t("who_can_edit_sub") }}</p>
+    </div>
     <div class="flex justify-end gap-2">
       <button type="button" class="btn btn-ghost" data-close>{{ t("cancel") }}</button>
       <button class="btn btn-primary">{{ t("create") }}</button>

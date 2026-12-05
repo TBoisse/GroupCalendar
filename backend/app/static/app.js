@@ -87,3 +87,29 @@ document.addEventListener("change", async (e) => {
   await api("POST", input.dataset.upload, body);
   location.reload();
 });
+
+// Lines starting with one of "-*!?+" continue with the same marker on Enter (group option)
+function replaceText(input, start, end, text) {
+  input.focus();
+  input.setSelectionRange(start, end);
+  if (!document.execCommand("insertText", false, text)) {
+    input.setRangeText(text, start, end, "end");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  const input = e.target;
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || !input.matches?.("textarea[data-autolist]") || !window.GROUP?.auto_list) return;
+  const { selectionStart: start, selectionEnd: end, value } = input;
+  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const line = value.slice(lineStart, start);
+  const marker = line.match(/^\s*[-*!?+]\s*/)?.[0];
+  if (!marker) return;
+  e.preventDefault();
+  const lineEnd = value.indexOf("\n", end);
+  const empty = marker === line && !value.slice(end, lineEnd < 0 ? undefined : lineEnd).trim();
+  // Enter on an empty list line ends the list instead of adding another marker
+  if (empty) replaceText(input, lineStart, start, "");
+  else replaceText(input, start, end, `\n${marker}`);
+});

@@ -85,5 +85,13 @@
   "mark_not_done": "Mark as not done",
   "confirm_delete_item": "Delete this item?",
   "confirm_delete_series": "Delete this item and all its repetitions?",
-  "more": "+{n} more"
+  "more": "+{n} more",
+  "edit": "Edit",
+  "who_can_edit": "Who can edit",
+  "who_can_edit_sub": "Who can edit and delete tasks and events.",
+  "edit_policy_all": "Everyone",
+  "edit_policy_creator": "Only the creator",
+  "auto_list": "Automatic lists",
+  "auto_list_sub": "In a description, a line starting with - * ! ? or + repeats the same character after a line break.",
+  "auto_list_enable": "Enable"
 }

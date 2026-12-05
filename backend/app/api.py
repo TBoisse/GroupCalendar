@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api")
 PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 DEFAULT_COLOR = "#94B4EB"
 Language = Literal["fr", "en", "es"]
+EditPolicy = Literal["all", "creator"]
 
 
 def current_user(user: User | None = Depends(optional_user)) -> User:
@@ -48,13 +49,15 @@ def group_json(g: Group, base_url: str) -> dict:
         "id": g.id,
         "name": g.name,
         "description": g.description,
+        "auto_list": g.auto_list,
+        "edit_policy": g.edit_policy,
         "invite_url": f"{base_url}join/{g.invite_token}",
         "members": [member_json(m) for m in g.memberships],
         "categories": [{"id": c.id, "name": c.name, "color": c.color} for c in g.categories],
     }
 
 
-def item_json(item: Item, start: datetime, done_days: set[date]) -> dict:
+def item_json(item: Item, start: datetime, done_days: set[date], editable: bool = True) -> dict:
     return {
         "id": item.id,
         "kind": item.kind,
@@ -72,6 +75,7 @@ def item_json(item: Item, start: datetime, done_days: set[date]) -> dict:
         "creator_id": item.creator_id,
         "people": [u.id for u in item.people],
         "done": start.date() in done_days,
+        "can_edit": editable,
     }
 
 
@@ -90,6 +94,17 @@ def get_item(db: Session, item_id: int, user: User) -> Item:
         raise HTTPException(404, "Item not found")
     get_group(db, item.group_id, user)
     return item
+
+
+def get_editable_item(db: Session, item_id: int, user: User) -> Item:
+    item = get_item(db, item_id, user)
+    if not can_edit(item, get_group(db, item.group_id, user), user):
+        raise HTTPException(403, "Only the creator can modify this item")
+    return item
+
+
+def can_edit(item: Item, group: Group, user: User) -> bool:
+    return group.edit_policy == "all" or item.creator_id == user.id
 
 
 def get_category(db: Session, category_id: int, user: User) -> Category:
@@ -186,6 +201,15 @@ def upload_photo(file: UploadFile, user: User = Depends(current_user), db: Sessi
 class GroupIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str = ""
+    auto_list: bool = True
+    edit_policy: EditPolicy = "all"
+
+
+class GroupPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = None
+    auto_list: bool | None = None
+    edit_policy: EditPolicy | None = None
 
 
 class NicknameIn(BaseModel):
@@ -205,7 +229,7 @@ def list_groups(request: Request, user: User = Depends(current_user), db: Sessio
 
 @router.post("/groups")
 def create_group(data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    group = Group(name=data.name.strip(), description=data.description.strip())
+    group = Group(name=data.name.strip(), description=data.description.strip(), auto_list=data.auto_list, edit_policy=data.edit_policy)
     group.memberships.append(Membership(user=user))
     db.add(group)
     db.commit()
@@ -218,9 +242,16 @@ def read_group(group_id: int, request: Request, user: User = Depends(current_use
 
 
 @router.patch("/groups/{group_id}")
-def update_group(group_id: int, data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_group(group_id: int, data: GroupPatch, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
-    group.name, group.description = data.name.strip(), data.description.strip()
+    if data.name is not None:
+        group.name = data.name.strip()
+    if data.description is not None:
+        group.description = data.description.strip()
+    if data.auto_list is not None:
+        group.auto_list = data.auto_list
+    if data.edit_policy is not None:
+        group.edit_policy = data.edit_policy
     db.commit()
     return group_json(group, str(request.base_url))
 
@@ -300,7 +331,7 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
 
 @router.get("/groups/{group_id}/occurrences")
 def list_occurrences(group_id: int, start: date, end: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    get_group(db, group_id, user)
+    group = get_group(db, group_id, user)
     if (end - start).days > 400:
         raise HTTPException(422, "Range too large")
     range_start, range_end = datetime.combine(start, time.min), datetime.combine(end, time.max)
@@ -312,7 +343,8 @@ def list_occurrences(group_id: int, start: date, end: date, user: User = Depends
     result = []
     for item in items:
         done_days = {c.day for c in item.completions}
-        result += [item_json(item, s, done_days) for s in occurrences(item, range_start, range_end)]
+        editable = can_edit(item, group, user)
+        result += [item_json(item, s, done_days, editable) for s in occurrences(item, range_start, range_end)]
     return sorted(result, key=lambda o: (o["start"], o["title"]))
 
 
@@ -328,7 +360,7 @@ def create_item(group_id: int, data: ItemIn, user: User = Depends(current_user),
 
 @router.patch("/items/{item_id}")
 def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    item = get_item(db, item_id, user)
+    item = get_editable_item(db, item_id, user)
     apply_item(db, item, data, get_group(db, item.group_id, user))
     db.commit()
     return item_json(item, item.start_at, {c.day for c in item.completions})
@@ -336,7 +368,7 @@ def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), 
 
 @router.delete("/items/{item_id}", status_code=204)
 def delete_item(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    db.delete(get_item(db, item_id, user))
+    db.delete(get_editable_item(db, item_id, user))
     db.commit()
 
 
