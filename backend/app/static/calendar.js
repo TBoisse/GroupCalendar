@@ -14,7 +14,8 @@ const form = document.getElementById("item-form");
 const view = document.getElementById("item-view");
 const f = form.elements;
 const HOUR = 48; // px per hour in the week grid, matches h-12
-const state = { view: localStorage.getItem("view") || "week", cursor: new Date(), items: [], editing: null };
+const state = { view: localStorage.getItem("view") || "week", cursor: new Date(), items: [], editing: null, marker: "-" };
+const MARKERS = "-*+?!";
 
 // Date helpers (local time)
 const pad = (n) => String(n).padStart(2, "0");
@@ -215,7 +216,8 @@ function openItem(it, day, hour) {
   slot("view-when").textContent = when(it);
   slot("view-creator").textContent = tr("created_by", { name: memberName(it.creator_id) });
   slot("view-description").textContent = it.description;
-  slot("view-description").hidden = !it.description;
+  slot("view-description").hidden = !it.description || it.kind === "list";
+  renderList(it);
   slot("view-people-label").textContent = tr(it.kind === "task" ? "assigned_to" : "participants");
   slot("view-people").innerHTML = it.people
     .map((id) => `<span class="rounded-full border border-contrast bg-primary px-3 py-1 text-sm">${esc(memberName(id))}</span>`)
@@ -230,8 +232,77 @@ function openItem(it, day, hour) {
   if (!dialog.open) dialog.showModal();
 }
 
+// Lists: one checkbox per description line, shared by everyone
+function renderList(it) {
+  const lines = it.kind === "list" && it.description ? it.description.split("\n") : [];
+  slot("view-list").innerHTML = lines
+    .map((line, i) => {
+      const text = line.slice(1).trim();
+      if (!text) return "";
+      const checked = it.checked.includes(i);
+      return `<li><label class="flex items-start gap-2 ${checked ? "text-stone-300" : ""} ${it.can_check ? "cursor-pointer" : ""}">
+        <input type="checkbox" data-line="${i}" class="mt-0.5 size-4 shrink-0 accent-contrast" ${checked ? "checked" : ""} ${it.can_check ? "" : "disabled"}>
+        <span class="break-words">${esc(text)}</span></label></li>`;
+    })
+    .join("");
+  slot("view-list").hidden = !lines.length;
+}
+
+async function toggleLine(input) {
+  const it = state.editing;
+  const line = +input.dataset.line;
+  const update = (checked) => {
+    for (const other of state.items.filter((o) => o.id === it.id)) other.checked = checked;
+    it.checked = checked;
+    renderList(it);
+  };
+  const before = it.checked;
+  update(input.checked ? [...before, line] : before.filter((i) => i !== line));
+  try {
+    const res = await api("POST", `/api/items/${it.id}/check`, { line, text: it.description.split("\n")[line], checked: input.checked });
+    update(res.checked);
+  } catch {
+    update(before);
+  }
+}
+
+// Every line of a list description starts with the same marker, which can only be removed when it is the whole description.
+// Deleting the marker of a line joins it to the line above; typed or pasted lines without a marker get one.
+function normalizeList(deleting = false) {
+  const input = f.description;
+  const { value, selectionStart: caret } = input;
+  if (!value) return;
+  const marker = MARKERS.includes(value[0]) ? value[0] : state.marker;
+  let pos = 0;
+  let shift = 0;
+  const lines = [];
+  value.split("\n").forEach((line, i, all) => {
+    const start = pos;
+    pos += line.length + 1;
+    if (MARKERS.includes(line[0])) return lines.push(marker + line.slice(1));
+    if (deleting && lines.length) {
+      if (caret >= start) shift -= 1;
+      return (lines[lines.length - 1] += line);
+    }
+    if (deleting && !line && i < all.length - 1) {
+      if (caret >= start) shift -= 1;
+      return; // emptied first line: the next line moves up
+    }
+    const prefix = marker + (/^\s/.test(line) ? "" : " ");
+    if (caret >= start) shift += prefix.length;
+    lines.push(prefix + line);
+  });
+  state.marker = marker;
+  const fixed = lines.join("\n");
+  if (fixed === value) return;
+  input.value = fixed;
+  const at = Math.max(0, caret + shift);
+  input.setSelectionRange(at, at);
+}
+
 function openForm(it, day = new Date(), hour) {
   state.editing = it;
+  state.marker = "-";
   const d = iso(day);
   const timed = !it && hour !== undefined;
   f.kind.value = it?.kind || (timed ? "event" : "task");
@@ -252,12 +323,15 @@ function openForm(it, day = new Date(), hour) {
   if (!dialog.open) dialog.showModal();
 }
 
-function sync() {
-  const task = f.kind.value === "task";
+function sync(e) {
+  const kind = f.kind.value;
+  const task = kind === "task";
   const editing = state.editing;
-  if (task) f.all_day.checked = true;
+  if (kind !== "event") f.all_day.checked = true;
+  if (kind === "list") normalizeList(e?.inputType?.startsWith("delete"));
+  form.querySelector("[data-list-only]").hidden = kind !== "list";
   if (f.end_date.value < f.start_date.value) f.end_date.value = f.start_date.value;
-  form.querySelector("[data-event-only]").hidden = task;
+  form.querySelector("[data-event-only]").hidden = kind !== "event";
   form.querySelectorAll("[data-timed]").forEach((el) => {
     el.hidden = f.all_day.checked;
     el.required = !f.all_day.checked;
@@ -266,7 +340,7 @@ function sync() {
   const start = parseDay(f.start_date.value || iso(new Date()));
   slot("mode-date").textContent = tr("mode_date", { n: start.getDate() });
   slot("mode-weekday").textContent = tr("mode_weekday", { n: window.T.ordinals[Math.floor((start.getDate() - 1) / 7)], day: WEEKDAYS[weekday(start)] });
-  slot("heading").textContent = tr(`${editing ? "edit" : "new"}_${task ? "task" : "event"}`);
+  slot("heading").textContent = tr(`${editing ? "edit" : "new"}_${kind}`);
   slot("people-label").textContent = tr(task ? "assigned_to" : "participants");
 }
 
@@ -309,6 +383,14 @@ async function action(e) {
 // Events
 
 form.addEventListener("input", sync);
+dialog.addEventListener("change", (e) => e.target.matches("[data-line]") && toggleLine(e.target));
+// In a list, Enter always starts a new line with the list marker
+f.description.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || f.kind.value !== "list") return;
+  e.preventDefault();
+  const { selectionStart: start, selectionEnd: end, value } = f.description;
+  if (value) replaceText(f.description, start, end, `\n${value[0]} `);
+});
 form.addEventListener("submit", save);
 dialog.addEventListener("click", action);
 

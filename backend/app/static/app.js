@@ -100,7 +100,7 @@ function replaceText(input, start, end, text) {
 
 document.addEventListener("keydown", (e) => {
   const input = e.target;
-  if (e.key !== "Enter" || e.shiftKey || e.isComposing || !input.matches?.("textarea[data-autolist]") || !window.GROUP?.auto_list) return;
+  if (e.defaultPrevented || e.key !== "Enter" || e.shiftKey || e.isComposing || !input.matches?.("textarea[data-autolist]") || !window.GROUP?.auto_list) return;
   const { selectionStart: start, selectionEnd: end, value } = input;
   const lineStart = value.lastIndexOf("\n", start - 1) + 1;
   const line = value.slice(lineStart, start);

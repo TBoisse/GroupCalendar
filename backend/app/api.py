@@ -20,6 +20,7 @@ PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "i
 DEFAULT_COLOR = "#94B4EB"
 Language = Literal["fr", "en", "es"]
 EditPolicy = Literal["all", "creator"]
+LIST_MARKERS = "-*+?!"
 
 
 def current_user(user: User | None = Depends(optional_user)) -> User:
@@ -57,7 +58,7 @@ def group_json(g: Group, base_url: str) -> dict:
     }
 
 
-def item_json(item: Item, start: datetime, done_days: set[date], editable: bool = True) -> dict:
+def item_json(item: Item, start: datetime, done_days: set[date], editable: bool = True, checkable: bool = True) -> dict:
     return {
         "id": item.id,
         "kind": item.kind,
@@ -75,7 +76,9 @@ def item_json(item: Item, start: datetime, done_days: set[date], editable: bool 
         "creator_id": item.creator_id,
         "people": [u.id for u in item.people],
         "done": start.date() in done_days,
+        "checked": item.checked_lines if item.kind == "list" else [],
         "can_edit": editable,
+        "can_check": item.kind == "list" and checkable,
     }
 
 
@@ -105,6 +108,34 @@ def get_editable_item(db: Session, item_id: int, user: User) -> Item:
 
 def can_edit(item: Item, group: Group, user: User) -> bool:
     return group.edit_policy == "all" or item.creator_id == user.id
+
+
+def can_check(item: Item, user: User) -> bool:
+    """List participants can tick lines; a list without participants is open to the whole group."""
+    return not item.people or user in item.people
+
+
+# Lists: every description line starts with the same marker, one of LIST_MARKERS
+
+def validate_list(description: str) -> None:
+    if description and (description[0] not in LIST_MARKERS or any(line[:1] != description[0] for line in description.split("\n"))):
+        raise HTTPException(422, f"Every line of a list must start with the same marker ({LIST_MARKERS})")
+
+
+def line_text(line: str) -> str:
+    return line[1:].strip()
+
+
+def remap_checked(old_description: str, checked: list[int], new_description: str) -> list[int]:
+    """Keep lines checked across an edit by matching their text."""
+    old_lines = old_description.split("\n")
+    pending = [line_text(old_lines[i]) for i in checked if i < len(old_lines)]
+    result = []
+    for i, line in enumerate(new_description.split("\n") if new_description else []):
+        if line_text(line) in pending:
+            pending.remove(line_text(line))
+            result.append(i)
+    return result
 
 
 def get_category(db: Session, category_id: int, user: User) -> Category:
@@ -296,7 +327,7 @@ def delete_category(category_id: int, user: User = Depends(current_user), db: Se
 # Items
 
 class ItemIn(BaseModel):
-    kind: Literal["task", "event"]
+    kind: Literal["task", "event", "list"]
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
     all_day: bool = True
@@ -313,8 +344,14 @@ class DoneIn(BaseModel):
     done: bool
 
 
+class CheckIn(BaseModel):
+    line: int = Field(ge=0)
+    text: str  # the line as the client sees it, rejected if the list changed meanwhile
+    checked: bool
+
+
 def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
-    all_day = data.all_day or data.kind == "task"
+    all_day = data.all_day or data.kind != "event"
     start, end = data.start.replace(tzinfo=None), data.end.replace(tzinfo=None)
     if all_day:
         start, end = datetime.combine(start.date(), time.min), datetime.combine(end.date(), time.min)
@@ -322,8 +359,14 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
         raise HTTPException(422, "End must be after start")
     if data.category_id is not None and data.category_id not in {c.id for c in group.categories}:
         raise HTTPException(422, "Unknown category")
+    description = data.description.strip()
+    if data.kind == "list":
+        validate_list(description)
+        item.checked_lines = remap_checked(item.description or "", item.checked_lines or [], description) if item.kind == "list" else []
+    else:
+        item.checked_lines = []
     members = {m.user_id: m.user for m in group.memberships}
-    item.kind, item.title, item.description = data.kind, data.title.strip(), data.description.strip()
+    item.kind, item.title, item.description = data.kind, data.title.strip(), description
     item.all_day, item.start_at, item.end_at = all_day, start, end
     item.category_id, item.recurrence, item.monthly_mode = data.category_id, data.recurrence, data.monthly_mode
     item.people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
@@ -343,8 +386,8 @@ def list_occurrences(group_id: int, start: date, end: date, user: User = Depends
     result = []
     for item in items:
         done_days = {c.day for c in item.completions}
-        editable = can_edit(item, group, user)
-        result += [item_json(item, s, done_days, editable) for s in occurrences(item, range_start, range_end)]
+        editable, checkable = can_edit(item, group, user), can_check(item, user)
+        result += [item_json(item, s, done_days, editable, checkable) for s in occurrences(item, range_start, range_end)]
     return sorted(result, key=lambda o: (o["start"], o["title"]))
 
 
@@ -355,7 +398,7 @@ def create_item(group_id: int, data: ItemIn, user: User = Depends(current_user),
     apply_item(db, item, data, group)
     db.add(item)
     db.commit()
-    return item_json(item, item.start_at, set())
+    return item_json(item, item.start_at, set(), checkable=can_check(item, user))
 
 
 @router.patch("/items/{item_id}")
@@ -363,7 +406,7 @@ def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), 
     item = get_editable_item(db, item_id, user)
     apply_item(db, item, data, get_group(db, item.group_id, user))
     db.commit()
-    return item_json(item, item.start_at, {c.day for c in item.completions})
+    return item_json(item, item.start_at, {c.day for c in item.completions}, checkable=can_check(item, user))
 
 
 @router.delete("/items/{item_id}", status_code=204)
@@ -383,3 +426,19 @@ def set_done(item_id: int, data: DoneIn, user: User = Depends(current_user), db:
     elif not data.done and completion:
         db.delete(completion)
     db.commit()
+
+
+@router.post("/items/{item_id}/check")
+def set_checked(item_id: int, data: CheckIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = get_item(db, item_id, user)
+    if item.kind != "list":
+        raise HTTPException(422, "Only list lines can be checked")
+    if not can_check(item, user):
+        raise HTTPException(403, "Only the list participants can check lines")
+    lines = item.description.split("\n") if item.description else []
+    if data.line >= len(lines) or lines[data.line] != data.text:
+        raise HTTPException(409, "The list has changed, reload it")
+    checked = set(item.checked_lines) - {data.line} | ({data.line} if data.checked else set())
+    item.checked_lines = sorted(checked)
+    db.commit()
+    return {"checked": item.checked_lines}

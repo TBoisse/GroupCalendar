@@ -1,7 +1,7 @@
 import secrets
 from datetime import date, datetime
 
-from sqlalchemy import Column, Date, ForeignKey, String, Table, Text
+from sqlalchemy import JSON, Column, Date, ForeignKey, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -64,7 +64,7 @@ class Item(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
     creator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
-    kind: Mapped[str] = mapped_column(String(5))  # task | event
+    kind: Mapped[str] = mapped_column(String(5))  # task | event | list
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     all_day: Mapped[bool] = mapped_column(default=True)
@@ -72,6 +72,7 @@ class Item(Base):
     end_at: Mapped[datetime]
     recurrence: Mapped[str] = mapped_column(String(7), default="none")  # none | weekly | monthly
     monthly_mode: Mapped[str] = mapped_column(String(7), default="date")  # date | weekday
+    checked_lines: Mapped[list[int]] = mapped_column(JSON, default=list, server_default="[]")  # list: checked line indexes
     people: Mapped[list[User]] = relationship(secondary=item_people)
     category: Mapped[Category | None] = relationship()
     completions: Mapped[list["Completion"]] = relationship(cascade="all, delete-orphan")
