@@ -71,12 +71,13 @@ def item_json(item: Item, start: datetime, done_days: set[date], editable: bool 
         "series_end": item.end_at.isoformat(),
         "recurrence": item.recurrence,
         "monthly_mode": item.monthly_mode,
+        "recurrence_until": item.recurrence_until.isoformat() if item.recurrence_until else None,
         "category_id": item.category_id,
         "color": item.category.color if item.category else DEFAULT_COLOR,
         "creator_id": item.creator_id,
         "people": [u.id for u in item.people],
         "done": start.date() in done_days,
-        "checked": item.checked_lines if item.kind == "list" else [],
+        "checked": item.checked_lines.get(check_key(item, start.date()), []) if item.kind == "list" else [],
         "can_edit": editable,
         "can_check": item.kind == "list" and checkable,
     }
@@ -120,6 +121,11 @@ def can_check(item: Item, user: User) -> bool:
 def validate_list(description: str) -> None:
     if description and (description[0] not in LIST_MARKERS or any(line[:1] != description[0] for line in description.split("\n"))):
         raise HTTPException(422, f"Every line of a list must start with the same marker ({LIST_MARKERS})")
+
+
+def check_key(item: Item, day: date) -> str:
+    """Each occurrence of a repeating list has its own checks."""
+    return "once" if item.recurrence == "none" else day.isoformat()
 
 
 def line_text(line: str) -> str:
@@ -337,6 +343,7 @@ class ItemIn(BaseModel):
     recurrence: Literal["none", "weekly", "monthly"] = "none"
     monthly_mode: Literal["date", "weekday"] = "date"
     people: list[int] = []
+    occurrence: date | None = None  # occurrence the edit was made from (defaults to today)
 
 
 class DoneIn(BaseModel):
@@ -345,6 +352,7 @@ class DoneIn(BaseModel):
 
 
 class CheckIn(BaseModel):
+    day: date  # occurrence start day
     line: int = Field(ge=0)
     text: str  # the line as the client sees it, rejected if the list changed meanwhile
     checked: bool
@@ -359,16 +367,34 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
         raise HTTPException(422, "End must be after start")
     if data.category_id is not None and data.category_id not in {c.id for c in group.categories}:
         raise HTTPException(422, "Unknown category")
+    # Setting "never" from an occurrence of a series stops it there: that occurrence and the earlier ones stay, later ones go
+    recurrence, until = data.recurrence, None
+    cutoff = data.occurrence or date.today()
+    if recurrence == "none" and item.recurrence_until:
+        recurrence, until = item.recurrence, item.recurrence_until  # already stopped: the form shows "never", keep the end
+    elif recurrence == "none" and item.recurrence not in (None, "none") and item.start_at.date() < cutoff and start.date() < cutoff:
+        recurrence, until = item.recurrence, cutoff
     description = data.description.strip()
+    checked = {}
     if data.kind == "list":
         validate_list(description)
-        item.checked_lines = remap_checked(item.description or "", item.checked_lines or [], description) if item.kind == "list" else []
-    else:
-        item.checked_lines = []
+        if item.kind == "list":
+            old = item.checked_lines
+            # one-off <-> repeating: the one-off occurrence is the first of the series, its checks follow it;
+            # later occurrences have no checks yet
+            if item.recurrence == "none" and recurrence != "none":
+                old = {start.date().isoformat(): old["once"]} if "once" in old else {}
+            elif item.recurrence != "none" and recurrence == "none":
+                first = old.get(item.start_at.date().isoformat())
+                old = {"once": first} if first else {}
+            remapped = {key: remap_checked(item.description, lines, description) for key, lines in old.items()}
+            checked = {key: lines for key, lines in remapped.items() if lines}
+    item.checked_lines = checked
     members = {m.user_id: m.user for m in group.memberships}
     item.kind, item.title, item.description = data.kind, data.title.strip(), description
     item.all_day, item.start_at, item.end_at = all_day, start, end
-    item.category_id, item.recurrence, item.monthly_mode = data.category_id, data.recurrence, data.monthly_mode
+    item.category_id, item.recurrence, item.monthly_mode = data.category_id, recurrence, data.monthly_mode
+    item.recurrence_until = until
     item.people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
 
 
@@ -438,7 +464,8 @@ def set_checked(item_id: int, data: CheckIn, user: User = Depends(current_user),
     lines = item.description.split("\n") if item.description else []
     if data.line >= len(lines) or lines[data.line] != data.text:
         raise HTTPException(409, "The list has changed, reload it")
-    checked = set(item.checked_lines) - {data.line} | ({data.line} if data.checked else set())
-    item.checked_lines = sorted(checked)
+    key = check_key(item, data.day)
+    checked = sorted(set(item.checked_lines.get(key, [])) - {data.line} | ({data.line} if data.checked else set()))
+    item.checked_lines = {k: v for k, v in item.checked_lines.items() if k != key} | ({key: checked} if checked else {})
     db.commit()
-    return {"checked": item.checked_lines}
+    return {"checked": checked}

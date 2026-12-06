@@ -205,7 +205,8 @@ function when(it) {
   else if (sameDay) text = `${longDay(s)}, ${time(s)} - ${time(e)}`;
   else text = `${longDay(s)} ${time(s)} - ${longDay(e)} ${time(e)}`;
   const repeat = { weekly: "every_week", monthly: "every_month" }[it.recurrence];
-  return capitalize(text) + (repeat ? ` · ${tr(repeat)}` : "");
+  const until = it.recurrence_until ? ` ${tr("until", { date: longDay(parseDay(it.recurrence_until)) })}` : "";
+  return capitalize(text) + (repeat ? ` · ${tr(repeat)}${until}` : "");
 }
 
 function openItem(it, day, hour) {
@@ -252,14 +253,14 @@ async function toggleLine(input) {
   const it = state.editing;
   const line = +input.dataset.line;
   const update = (checked) => {
-    for (const other of state.items.filter((o) => o.id === it.id)) other.checked = checked;
+    for (const other of state.items.filter((o) => o.id === it.id && (it.recurrence === "none" || o.start === it.start))) other.checked = checked;
     it.checked = checked;
     renderList(it);
   };
   const before = it.checked;
   update(input.checked ? [...before, line] : before.filter((i) => i !== line));
   try {
-    const res = await api("POST", `/api/items/${it.id}/check`, { line, text: it.description.split("\n")[line], checked: input.checked });
+    const res = await api("POST", `/api/items/${it.id}/check`, { day: it.start.slice(0, 10), line, text: it.description.split("\n")[line], checked: input.checked });
     update(res.checked);
   } catch {
     update(before);
@@ -313,7 +314,7 @@ function openForm(it, day = new Date(), hour) {
   f.end_date.value = it ? it.series_end.slice(0, 10) : d;
   f.end_time.value = it ? it.series_end.slice(11, 16) : timed && +hour === 23 ? "23:59" : `${pad(timed ? +hour + 1 : 10)}:00`;
   f.category_id.value = it?.category_id ?? "";
-  f.recurrence.value = it?.recurrence || "none";
+  f.recurrence.value = it?.recurrence_until ? "none" : it?.recurrence || "none";
   f.monthly_mode.value = it?.monthly_mode || "date";
   f.description.value = it?.description || "";
   form.querySelectorAll("[name=people]").forEach((cb) => (cb.checked = !!it?.people.includes(+cb.value)));
@@ -323,6 +324,27 @@ function openForm(it, day = new Date(), hour) {
   if (!dialog.open) dialog.showModal();
 }
 
+// Recycle: the form keeps every field but becomes a new item for today (timed: 00:00 to 01:00); a list drops its checked lines
+function recycle() {
+  const source = state.editing;
+  const today = iso(new Date());
+  state.editing = null;
+  if (f.kind.value === "list" && source?.kind === "list") {
+    const saved = source.description.split("\n");
+    const done = source.checked.map((i) => saved[i]?.slice(1).trim());
+    const kept = f.description.value.split("\n").filter((line) => {
+      const i = done.indexOf(line.slice(1).trim());
+      return i < 0 || !done.splice(i, 1);
+    });
+    f.description.value = kept.join("\n");
+  }
+  f.start_date.value = f.end_date.value = today;
+  f.start_time.value = "00:00";
+  f.end_time.value = "01:00";
+  slot("creator").textContent = "";
+  sync();
+}
+
 function sync(e) {
   const kind = f.kind.value;
   const task = kind === "task";
@@ -330,6 +352,7 @@ function sync(e) {
   if (kind !== "event") f.all_day.checked = true;
   if (kind === "list") normalizeList(e?.inputType?.startsWith("delete"));
   form.querySelector("[data-list-only]").hidden = kind !== "list";
+  form.querySelector("[data-action=recycle]").hidden = !editing;
   if (f.end_date.value < f.start_date.value) f.end_date.value = f.start_date.value;
   form.querySelector("[data-event-only]").hidden = kind !== "event";
   form.querySelectorAll("[data-timed]").forEach((el) => {
@@ -358,6 +381,7 @@ async function save(e) {
     recurrence: f.recurrence.value,
     monthly_mode: f.monthly_mode.value,
     people: [...form.querySelectorAll("[name=people]:checked")].map((cb) => +cb.value),
+    occurrence: state.editing?.start.slice(0, 10) ?? null,
   };
   if (state.editing) await api("PATCH", `/api/items/${state.editing.id}`, body);
   else await api("POST", `/api/groups/${G.id}/items`, body);
@@ -369,6 +393,10 @@ async function action(e) {
   const it = state.editing;
   const name = e.target.closest("[data-action]")?.dataset.action;
   if (name === "edit") return openForm(it);
+  if (name === "recycle") {
+    if (form.hidden) openForm(it);
+    return recycle();
+  }
   if (name === "cancel") return it ? openItem(it) : dialog.close();
   if (name === "delete") {
     if (!confirm(tr(it.recurrence === "none" ? "confirm_delete_item" : "confirm_delete_series"))) return;

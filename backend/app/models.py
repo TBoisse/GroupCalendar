@@ -72,7 +72,9 @@ class Item(Base):
     end_at: Mapped[datetime]
     recurrence: Mapped[str] = mapped_column(String(7), default="none")  # none | weekly | monthly
     monthly_mode: Mapped[str] = mapped_column(String(7), default="date")  # date | weekday
-    checked_lines: Mapped[list[int]] = mapped_column(JSON, default=list, server_default="[]")  # list: checked line indexes
+    recurrence_until: Mapped[date | None] = mapped_column(Date)  # last day of a repetition that was stopped
+    # list: checked line indexes per occurrence, keyed by occurrence day (ISO) or "once" when not repeating
+    checked_lines: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict, server_default="{}")
     people: Mapped[list[User]] = relationship(secondary=item_people)
     category: Mapped[Category | None] = relationship()
     completions: Mapped[list["Completion"]] = relationship(cascade="all, delete-orphan")
