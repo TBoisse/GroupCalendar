@@ -58,6 +58,7 @@ data class Occurrence(
     val color: String = "#94B4EB",
     val creatorId: Int? = null,
     val people: List<Int> = emptyList(),
+    val hidden: Boolean = false,
     val done: Boolean = false,
     val checked: List<Int> = emptyList(),
     val canEdit: Boolean = true,
@@ -84,6 +85,7 @@ data class ItemBody(
     val recurrence: String,
     val monthlyMode: String,
     val people: List<Int>,
+    val hidden: Boolean,
     val occurrence: String?,
 )
 

@@ -111,5 +111,15 @@
   "hide": "Masquer",
   "hide_sub": "Seuls les participants verront ce bloc dans leur agenda.",
   "hidden_badge": "Masqué : visible uniquement par les participants",
-  "error_hidden_people": "Choisissez au moins un participant pour masquer ce bloc."
+  "error_hidden_people": "Choisissez au moins un participant pour masquer ce bloc.",
+  "notif_channel": "Rappels",
+  "notif_event": "À {time}, dans 30 minutes",
+  "notif_task": "À faire demain, {date}",
+  "notif_tomorrow": "Demain, {date}",
+  "notifications": "Notifications",
+  "notifications_sub": "Rappels sur ce téléphone : 30 minutes avant un événement avec une heure, 20h la veille pour le reste.",
+  "notifications_enable": "Recevoir les rappels",
+  "notifications_group_sub": "Seulement pour vous : les autres membres gardent leurs rappels.",
+  "notifications_group_enable": "Recevoir les rappels de ce groupe",
+  "notifications_all_off": "Les rappels sont désactivés dans votre profil."
 }

@@ -55,7 +55,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
-        if (user != null) launch { user = repo.me() }
+        if (user != null) {
+            launch { user = repo.me() }
+            Reminders.refresh(app)
+        }
     }
 
     override fun onCleared() {
@@ -77,10 +80,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updateUser(auth.user)
         stack.clear()
         stack.add(Screen.Groups)
+        Reminders.refresh(getApplication())
         pendingInvite?.let { pendingInvite = null; join(it) }
     }
 
     fun logout() {
+        Reminders.stop(getApplication())
         repo.clearSession()
         user = null
         stack.clear()
@@ -98,6 +103,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Opened from an invite link: join now, or right after signing in. */
     fun openInvite(token: String) {
         if (user == null) pendingInvite = token else join(token)
+    }
+
+    /** Opened from a reminder. */
+    fun openGroup(id: Int) {
+        if (user == null) return
+        stack.removeAll { it is Screen.Calendar && it.groupId == id }
+        navigate(Screen.Calendar(id))
     }
 
     fun join(token: String) = launch {

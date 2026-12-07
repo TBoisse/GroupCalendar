@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -128,6 +130,7 @@ fun ItemViewDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(item.title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                         if (!readOnly) IconButton(onClick = onRecycle) { Icon(Icons.Default.Refresh, s("recycle")) }
+                        if (item.hidden) HiddenBadge(s("hidden_badge"))
                     }
                     Text(whenText(item, s), fontSize = 14.sp, color = Palette.Stone500)
                     Text(s("created_by", "name" to memberName(group, item.creatorId, s)), fontSize = 14.sp, color = Palette.Stone500)
@@ -210,6 +213,7 @@ class ItemForm private constructor(val source: Occurrence?) {
     var monthlyMode by mutableStateOf("date")
     var description by mutableStateOf(TextFieldValue(""))
     var people by mutableStateOf(setOf<Int>())
+    var hidden by mutableStateOf(false)
     private var marker = '-'
 
     companion object {
@@ -233,6 +237,7 @@ class ItemForm private constructor(val source: Occurrence?) {
             monthlyMode = it?.monthlyMode ?: "date"
             description = TextFieldValue(it?.description ?: "")
             people = it?.people?.toSet() ?: emptySet()
+            hidden = it?.hidden ?: false
         }
     }
 
@@ -349,6 +354,7 @@ class ItemForm private constructor(val source: Occurrence?) {
         recurrence = recurrence,
         monthlyMode = monthlyMode,
         people = people.toList(),
+        hidden = hidden,
         occurrence = editing?.start?.take(10),
     )
 }
@@ -358,6 +364,7 @@ fun ItemFormDialog(vm: AppViewModel, form: ItemForm, group: Group, onCancel: () 
     val s = LocalStrings.current
     val context = LocalContext.current
     var saving by remember { mutableStateOf(false) }
+    var hiddenError by remember { mutableStateOf(false) }
     val editing = form.editing
     val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(s.locale)
 
@@ -370,6 +377,11 @@ fun ItemFormDialog(vm: AppViewModel, form: ItemForm, group: Group, onCancel: () 
     }
 
     fun save() {
+        // A hidden block is only seen by its participants, so it needs some
+        if (form.hidden && form.people.isEmpty()) {
+            hiddenError = true
+            return
+        }
         saving = true
         vm.launch(onError = { saving = false }) {
             val body = form.body()
@@ -424,12 +436,20 @@ fun ItemFormDialog(vm: AppViewModel, form: ItemForm, group: Group, onCancel: () 
                             val selected = m.id in form.people
                             FilterChip(
                                 selected = selected,
-                                onClick = { form.people = if (selected) form.people - m.id else form.people + m.id },
+                                onClick = { form.people = if (selected) form.people - m.id else form.people + m.id; hiddenError = false },
                                 label = { Text(m.displayName) },
                                 shape = CircleShape,
                             )
                         }
                     }
+                }
+                Column {
+                    Row(Modifier.clickable { form.hidden = !form.hidden; hiddenError = false }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(form.hidden, { form.hidden = it; hiddenError = false }, colors = CheckboxDefaults.colors(checkedColor = Palette.Contrast, checkmarkColor = Color.White))
+                        Text(s("hide"), fontSize = 14.sp)
+                    }
+                    Text(s("hide_sub"), fontSize = 12.sp, color = Palette.Stone500)
+                    if (hiddenError) Text(s("error_hidden_people"), fontSize = 14.sp, color = Palette.Red, modifier = Modifier.padding(top = 4.dp))
                 }
                 Column {
                     Label(s("repeat"))
@@ -471,4 +491,15 @@ private fun PickerField(text: String, onClick: () -> Unit) {
         text, fontSize = 14.sp,
         modifier = Modifier.fillMaxWidth().clip(shape).border(1.dp, Palette.Stone300, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
     )
+}
+
+/** Red "!" shown on a hidden block (only its participants see it). */
+@Composable
+private fun HiddenBadge(description: String) {
+    Box(
+        Modifier.size(20.dp).clip(CircleShape).background(Palette.Red).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
 }

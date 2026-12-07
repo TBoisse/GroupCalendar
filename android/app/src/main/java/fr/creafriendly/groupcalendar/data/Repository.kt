@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import fr.creafriendly.groupcalendar.BuildConfig
+import fr.creafriendly.groupcalendar.Reminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -45,6 +46,7 @@ class OfflineException : Exception("offline")
  * writes are only possible online (the UI hides them while [offline] is true).
  */
 class Repository(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val cacheDir = File(context.filesDir, "offline").apply { mkdirs() }
     private val client = OkHttpClient.Builder()
@@ -222,18 +224,22 @@ class Repository(context: Context) {
 
     suspend fun createItem(groupId: Int, item: ItemBody) {
         send("POST", "/api/groups/$groupId/items", body(item))
+        Reminders.refresh(appContext)
     }
 
     suspend fun updateItem(id: Int, item: ItemBody) {
         send("PATCH", "/api/items/$id", body(item))
+        Reminders.refresh(appContext)
     }
 
     suspend fun deleteItem(id: Int) {
         send("DELETE", "/api/items/$id")
+        Reminders.refresh(appContext)
     }
 
     suspend fun setDone(id: Int, day: String, done: Boolean) {
         send("POST", "/api/items/$id/done", jsonBody(buildJsonObject { put("day", day); put("done", done) }.toString()))
+        Reminders.refresh(appContext)
     }
 
     suspend fun check(id: Int, day: String, line: Int, text: String, checked: Boolean): List<Int> {

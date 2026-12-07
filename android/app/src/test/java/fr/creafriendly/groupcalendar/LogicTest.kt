@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class LogicTest {
     // Shapes produced by backend/app/api.py (group_json, item_json)
@@ -103,5 +104,22 @@ class LogicTest {
     fun inviteTokenFromLinkOrToken() {
         assertEquals("abc", inviteToken(" https://gc.creafriendly.fr/join/abc "))
         assertEquals("abc", inviteToken("abc"))
+    }
+
+    @Test
+    fun reminderTimes() {
+        val list = parse(occ(1, "2026-12-08")).single()
+        // 20:00 the day before for anything without a time
+        assertEquals(LocalDateTime.of(2026, 12, 7, 20, 0), reminderTime(list, 3))
+        assertEquals(LocalDateTime.of(2026, 12, 7, 20, 0), reminderTime(list.copy(kind = "event"), 3))
+        // 30 minutes before an event with a time
+        val event = list.copy(kind = "event", allDay = false, start = "2026-12-08T00:10:00")
+        assertEquals(LocalDateTime.of(2026, 12, 7, 23, 40), reminderTime(event, 3))
+        // not a participant, or a task already done: nothing
+        assertNull(reminderTime(list, 4))
+        assertEquals(LocalDateTime.of(2026, 12, 7, 20, 0), reminderTime(list.copy(people = emptyList()), 4))
+        assertNull(reminderTime(list.copy(kind = "task", done = true), 3))
+        // hidden comes from the server
+        assertEquals(false, list.hidden)
     }
 }

@@ -111,5 +111,15 @@
   "hide": "Ocultar",
   "hide_sub": "Solo los participantes verán este bloque en su calendario.",
   "hidden_badge": "Oculto: solo lo ven los participantes",
-  "error_hidden_people": "Elige al menos un participante para ocultar este bloque."
+  "error_hidden_people": "Elige al menos un participante para ocultar este bloque.",
+  "notif_channel": "Recordatorios",
+  "notif_event": "A las {time}, en 30 minutos",
+  "notif_task": "Para hacer mañana, {date}",
+  "notif_tomorrow": "Mañana, {date}",
+  "notifications": "Notificaciones",
+  "notifications_sub": "Recordatorios en este teléfono: 30 minutos antes de un evento con hora, a las 20:00 del día anterior para lo demás.",
+  "notifications_enable": "Recibir recordatorios",
+  "notifications_group_sub": "Solo para ti: los demás miembros mantienen sus recordatorios.",
+  "notifications_group_enable": "Recibir los recordatorios de este grupo",
+  "notifications_all_off": "Los recordatorios están desactivados en tu perfil."
 }

@@ -78,3 +78,8 @@ The release APK is signed with the debug key unless `android/keystore.properties
 Offline: every list of groups, group details, profile and calendar range loaded online is saved on the device and shown when the server cannot be reached,
 read only (creating, editing, deleting, marking done and checking list lines are hidden until the connection is back).
 Invite links (`/join/{token}`) open the app.
+
+Reminders (local notifications, planned every 6 hours, after each change and after a reboot, from the next 3 days of every group):
+30 minutes before an event with a time, 20:00 the day before anything else (tasks, all-day events, lists).
+Only for blocks without participants or where the user is one; tasks already done are skipped. Tapping one opens its group.
+Each user can turn them off entirely (profile) or for one group (group settings); the choice is saved on the phone and only affects that user.

@@ -111,5 +111,15 @@
   "hide": "Hide",
   "hide_sub": "Only the participants will see this block in their calendar.",
   "hidden_badge": "Hidden: only the participants can see it",
-  "error_hidden_people": "Pick at least one participant to hide this block."
+  "error_hidden_people": "Pick at least one participant to hide this block.",
+  "notif_channel": "Reminders",
+  "notif_event": "At {time}, in 30 minutes",
+  "notif_task": "To do tomorrow, {date}",
+  "notif_tomorrow": "Tomorrow, {date}",
+  "notifications": "Notifications",
+  "notifications_sub": "Reminders on this phone: 30 minutes before an event with a time, 8 pm the day before for everything else.",
+  "notifications_enable": "Get reminders",
+  "notifications_group_sub": "Only for you: the other members keep their reminders.",
+  "notifications_group_enable": "Get this group's reminders",
+  "notifications_all_off": "Reminders are turned off in your profile."
 }

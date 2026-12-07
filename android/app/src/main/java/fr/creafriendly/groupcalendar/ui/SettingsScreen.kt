@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.creafriendly.groupcalendar.AppViewModel
+import fr.creafriendly.groupcalendar.Reminders
 import fr.creafriendly.groupcalendar.data.Category
 import fr.creafriendly.groupcalendar.data.Group
 import fr.creafriendly.groupcalendar.data.Member
@@ -118,6 +119,22 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                             onCheckedChange = { on -> saved { vm.repo.updateGroup(g.id, buildJsonObject { put("auto_list", on) }) } },
                             colors = SwitchDefaults.colors(checkedTrackColor = Palette.Contrast, checkedThumbColor = Color.White),
                         )
+                    }
+                }
+
+                vm.user?.let { user ->
+                    Section(s("notifications"), s("notifications_group_sub")) {
+                        val allOn = Reminders.enabled(context, user.id)
+                        var on by remember { mutableStateOf(Reminders.groupEnabled(context, user.id, g.id)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s("notifications_group_enable"), Modifier.weight(1f), fontSize = 14.sp)
+                            Switch(
+                                checked = on && allOn, enabled = allOn,
+                                onCheckedChange = { on = it; Reminders.setGroupEnabled(context, user.id, g.id, it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Palette.Contrast, checkedThumbColor = Color.White),
+                            )
+                        }
+                        if (!allOn) Text(s("notifications_all_off"), fontSize = 13.sp, color = Palette.Stone500)
                     }
                 }
 
