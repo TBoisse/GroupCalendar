@@ -73,6 +73,7 @@ class Item(Base):
     recurrence: Mapped[str] = mapped_column(String(7), default="none")  # none | weekly | monthly
     monthly_mode: Mapped[str] = mapped_column(String(7), default="date")  # date | weekday
     recurrence_until: Mapped[date | None] = mapped_column(Date)  # last day of a repetition that was stopped
+    hidden: Mapped[bool] = mapped_column(default=False, server_default="false")  # only the participants see it
     # list: checked line indexes per occurrence, keyed by occurrence day (ISO) or "once" when not repeating
     checked_lines: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict, server_default="{}")
     people: Mapped[list[User]] = relationship(secondary=item_people)

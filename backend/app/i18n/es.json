@@ -107,5 +107,9 @@
   "invite_link": "Enlace de invitación",
   "join": "Unirse",
   "share": "Compartir",
-  "refresh": "Actualizar"
+  "refresh": "Actualizar",
+  "hide": "Ocultar",
+  "hide_sub": "Solo los participantes verán este bloque en su calendario.",
+  "hidden_badge": "Oculto: solo lo ven los participantes",
+  "error_hidden_people": "Elige al menos un participante para ocultar este bloque."
 }

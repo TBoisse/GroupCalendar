@@ -213,6 +213,7 @@ function openItem(it, day, hour) {
   if (!it) return openForm(null, day, hour);
   state.editing = it;
   slot("view-color").style.background = it.color;
+  slot("view-hidden").hidden = !it.hidden;
   slot("view-title").textContent = it.title;
   slot("view-when").textContent = when(it);
   slot("view-creator").textContent = tr("created_by", { name: memberName(it.creator_id) });
@@ -318,6 +319,7 @@ function openForm(it, day = new Date(), hour) {
   f.monthly_mode.value = it?.monthly_mode || "date";
   f.description.value = it?.description || "";
   form.querySelectorAll("[name=people]").forEach((cb) => (cb.checked = !!it?.people.includes(+cb.value)));
+  f.hidden.checked = !!it?.hidden;
   slot("creator").textContent = it ? tr("created_by", { name: memberName(it.creator_id) }) : "";
   sync();
   showPanel("form");
@@ -360,6 +362,7 @@ function sync(e) {
     el.required = !f.all_day.checked;
   });
   form.querySelector("[data-monthly]").hidden = f.recurrence.value !== "monthly";
+  slot("hidden-error").hidden = true;
   const start = parseDay(f.start_date.value || iso(new Date()));
   slot("mode-date").textContent = tr("mode_date", { n: start.getDate() });
   slot("mode-weekday").textContent = tr("mode_weekday", { n: window.T.ordinals[Math.floor((start.getDate() - 1) / 7)], day: WEEKDAYS[weekday(start)] });
@@ -369,6 +372,12 @@ function sync(e) {
 
 async function save(e) {
   e.preventDefault();
+  const people = [...form.querySelectorAll("[name=people]:checked")].map((cb) => +cb.value);
+  // A hidden block is only seen by its participants, so it needs some
+  if (f.hidden.checked && !people.length) {
+    slot("hidden-error").hidden = false;
+    return;
+  }
   const allDay = f.all_day.checked;
   const body = {
     kind: f.kind.value,
@@ -380,7 +389,8 @@ async function save(e) {
     category_id: f.category_id.value ? +f.category_id.value : null,
     recurrence: f.recurrence.value,
     monthly_mode: f.monthly_mode.value,
-    people: [...form.querySelectorAll("[name=people]:checked")].map((cb) => +cb.value),
+    people,
+    hidden: f.hidden.checked,
     occurrence: state.editing?.start.slice(0, 10) ?? null,
   };
   if (state.editing) await api("PATCH", `/api/items/${state.editing.id}`, body);

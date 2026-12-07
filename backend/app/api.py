@@ -76,6 +76,7 @@ def item_json(item: Item, start: datetime, done_days: set[date], editable: bool 
         "color": item.category.color if item.category else DEFAULT_COLOR,
         "creator_id": item.creator_id,
         "people": [u.id for u in item.people],
+        "hidden": item.hidden,
         "done": start.date() in done_days,
         "checked": item.checked_lines.get(check_key(item, start.date()), []) if item.kind == "list" else [],
         "can_edit": editable,
@@ -97,6 +98,8 @@ def get_item(db: Session, item_id: int, user: User) -> Item:
     if not item:
         raise HTTPException(404, "Item not found")
     get_group(db, item.group_id, user)
+    if not can_see(item, user):
+        raise HTTPException(404, "Item not found")
     return item
 
 
@@ -109,6 +112,11 @@ def get_editable_item(db: Session, item_id: int, user: User) -> Item:
 
 def can_edit(item: Item, group: Group, user: User) -> bool:
     return group.edit_policy == "all" or item.creator_id == user.id
+
+
+def can_see(item: Item, user: User) -> bool:
+    """A hidden item only exists for its participants."""
+    return not item.hidden or user in item.people
 
 
 def can_check(item: Item, user: User) -> bool:
@@ -344,6 +352,7 @@ class ItemIn(BaseModel):
     monthly_mode: Literal["date", "weekday"] = "date"
     people: list[int] = []
     occurrence: date | None = None  # occurrence the edit was made from (defaults to today)
+    hidden: bool | None = None  # only the participants see it; None keeps the current value (clients without the option)
 
 
 class DoneIn(BaseModel):
@@ -367,6 +376,11 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
         raise HTTPException(422, "End must be after start")
     if data.category_id is not None and data.category_id not in {c.id for c in group.categories}:
         raise HTTPException(422, "Unknown category")
+    members = {m.user_id: m.user for m in group.memberships}
+    people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
+    hidden = bool(item.hidden) if data.hidden is None else data.hidden
+    if hidden and not people:
+        raise HTTPException(422, "A hidden item needs participants")
     # Setting "never" from an occurrence of a series stops it there: that occurrence and the earlier ones stay, later ones go
     recurrence, until = data.recurrence, None
     cutoff = data.occurrence or date.today()
@@ -390,12 +404,11 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
             remapped = {key: remap_checked(item.description, lines, description) for key, lines in old.items()}
             checked = {key: lines for key, lines in remapped.items() if lines}
     item.checked_lines = checked
-    members = {m.user_id: m.user for m in group.memberships}
     item.kind, item.title, item.description = data.kind, data.title.strip(), description
     item.all_day, item.start_at, item.end_at = all_day, start, end
     item.category_id, item.recurrence, item.monthly_mode = data.category_id, recurrence, data.monthly_mode
     item.recurrence_until = until
-    item.people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
+    item.people, item.hidden = people, hidden
 
 
 @router.get("/groups/{group_id}/occurrences")
@@ -411,6 +424,8 @@ def list_occurrences(group_id: int, start: date, end: date, user: User = Depends
     )
     result = []
     for item in items:
+        if not can_see(item, user):
+            continue
         done_days = {c.day for c in item.completions}
         editable, checkable = can_edit(item, group, user), can_check(item, user)
         result += [item_json(item, s, done_days, editable, checkable) for s in occurrences(item, range_start, range_end)]

@@ -55,7 +55,7 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 | POST | /api/groups/{id}/categories | Add color category |
 | PATCH, DELETE | /api/categories/{id} | Edit / delete color category |
 | GET | /api/groups/{id}/occurrences?start=&end= | Expanded tasks and events for a date range |
-| POST | /api/groups/{id}/items | Create task, event or list (`kind`); a list description has every line starting with the same marker `-*+?!` |
+| POST | /api/groups/{id}/items | Create task, event or list (`kind`); a list description has every line starting with the same marker `-*+?!`; `hidden: true` (needs `people`) shows it only to its participants, everyone else gets 404 |
 | PATCH, DELETE | /api/items/{id} | Edit / delete (whole series); 403 if `edit_policy` is `creator` and you are not the creator (see `can_edit` on occurrences) |
 | POST | /api/items/{id}/done | Mark one task occurrence done `{day, done}` |
 | POST | /api/items/{id}/check | Check / uncheck a list line `{line, text, checked}` (shared by everyone); 403 unless you are a participant (or the list has none), 409 if `text` no longer matches the line |

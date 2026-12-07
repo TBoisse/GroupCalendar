@@ -107,5 +107,9 @@
   "invite_link": "Invite link",
   "join": "Join",
   "share": "Share",
-  "refresh": "Refresh"
+  "refresh": "Refresh",
+  "hide": "Hide",
+  "hide_sub": "Only the participants will see this block in their calendar.",
+  "hidden_badge": "Hidden: only the participants can see it",
+  "error_hidden_people": "Pick at least one participant to hide this block."
 }

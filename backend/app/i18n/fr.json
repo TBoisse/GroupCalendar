@@ -107,5 +107,9 @@
   "invite_link": "Lien d'invitation",
   "join": "Rejoindre",
   "share": "Partager",
-  "refresh": "Actualiser"
+  "refresh": "Actualiser",
+  "hide": "Masquer",
+  "hide_sub": "Seuls les participants verront ce bloc dans leur agenda.",
+  "hidden_badge": "Masqué : visible uniquement par les participants",
+  "error_hidden_people": "Choisissez au moins un participant pour masquer ce bloc."
 }
