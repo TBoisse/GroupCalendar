@@ -99,5 +99,13 @@
   "edit_policy_creator": "Seulement le créateur",
   "auto_list": "Listes automatiques",
   "auto_list_sub": "Dans une description, une ligne commençant par - * ! ? ou + reprend le même caractère après un retour à la ligne.",
-  "auto_list_enable": "Activer"
+  "auto_list_enable": "Activer",
+  "offline": "Hors ligne : consultation seule",
+  "offline_no_data": "Aucune donnée disponible hors ligne",
+  "error_network": "Impossible de joindre le serveur",
+  "join_group": "Rejoindre un groupe",
+  "invite_link": "Lien d'invitation",
+  "join": "Rejoindre",
+  "share": "Partager",
+  "refresh": "Actualiser"
 }

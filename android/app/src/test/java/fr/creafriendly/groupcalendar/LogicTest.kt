@@ -1,0 +1,107 @@
+package fr.creafriendly.groupcalendar
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import fr.creafriendly.groupcalendar.data.ApiJson
+import fr.creafriendly.groupcalendar.data.Group
+import fr.creafriendly.groupcalendar.data.Occurrence
+import fr.creafriendly.groupcalendar.data.SavedRange
+import fr.creafriendly.groupcalendar.data.mergeRanges
+import fr.creafriendly.groupcalendar.ui.ItemForm
+import fr.creafriendly.groupcalendar.ui.inviteToken
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+
+class LogicTest {
+    // Shapes produced by backend/app/api.py (group_json, item_json)
+    private val groupJson = """{"id":1,"name":"Famille","description":"","auto_list":true,"edit_policy":"creator",
+        "invite_url":"http://127.0.0.1:8000/join/abc","members":[{"id":3,"email":"a@b.c","first_name":"Ann","photo_url":null,
+        "language":"fr","nickname":"Nana","display_name":"Nana"}],"categories":[{"id":2,"name":"Sport","color":"#ff0000"}]}"""
+
+    private fun occ(id: Int, start: String, end: String = start, title: String = "t$id") = """{"id":$id,"kind":"list","title":"$title",
+        "description":"- a\n- b","all_day":true,"start":"${start}T00:00:00","end":"${end}T00:00:00","series_start":"${start}T00:00:00",
+        "series_end":"${end}T00:00:00","recurrence":"none","monthly_mode":"date","recurrence_until":null,"category_id":null,
+        "color":"#94B4EB","creator_id":3,"people":[3],"done":false,"checked":[1],"can_edit":false,"can_check":true}"""
+
+    private fun parse(vararg json: String) = ApiJson.decodeFromString<List<Occurrence>>("[" + json.joinToString(",") + "]")
+
+    @Test
+    fun decodesServerJson() {
+        val g = ApiJson.decodeFromString<Group>(groupJson)
+        assertEquals("creator", g.editPolicy)
+        assertEquals("Nana", g.members[0].displayName)
+        assertNull(g.members[0].photoUrl)
+        val o = parse(occ(5, "2026-12-07")).single()
+        assertEquals(listOf(1), o.checked)
+        assertEquals(false, o.canEdit)
+        assertEquals(LocalDate.of(2026, 12, 7), o.startDay)
+    }
+
+    @Test
+    fun encodesItemBodyInSnakeCase() {
+        val body = ItemForm.create(null, LocalDate.of(2026, 12, 7), 14).also { it.title = " Foot " }.body()
+        val json = ApiJson.parseToJsonElement(ApiJson.encodeToString(body)).jsonObject
+        assertEquals("event", json["kind"].toString().trim('"'))
+        assertEquals("false", json["all_day"].toString())
+        assertEquals("\"2026-12-07T14:00\"", json["start"].toString())
+        assertEquals("\"2026-12-07T15:00\"", json["end"].toString())
+        assertEquals("null", json["category_id"].toString())
+        assertEquals("null", json["occurrence"].toString())
+        assertEquals("\"Foot\"", json["title"].toString())
+    }
+
+    @Test
+    fun listLinesGetTheMarker() {
+        val f = ItemForm.create(null, LocalDate.now(), null)
+        f.changeKind("list")
+        f.changeDescription(TextFieldValue("a", TextRange(1)), false)
+        assertEquals(TextFieldValue("- a", TextRange(3)), f.description)
+        f.changeDescription(TextFieldValue("- a\n", TextRange(4)), false)
+        assertEquals(TextFieldValue("- a\n- ", TextRange(6)), f.description)
+        f.changeDescription(TextFieldValue("- a\n- b", TextRange(7)), false)
+        // deleting the marker joins the line to the one above
+        f.changeDescription(TextFieldValue("- a\n b", TextRange(4)), false)
+        assertEquals("- a b", f.description.text)
+    }
+
+    @Test
+    fun autoListContinuesAndEnds() {
+        val f = ItemForm.create(null, LocalDate.now(), null)
+        f.description = TextFieldValue("* x", TextRange(3))
+        f.changeDescription(TextFieldValue("* x\n", TextRange(4)), true)
+        assertEquals(TextFieldValue("* x\n* ", TextRange(6)), f.description)
+        f.changeDescription(TextFieldValue("* x\n* \n", TextRange(7)), true)
+        assertEquals(TextFieldValue("* x\n", TextRange(4)), f.description)
+        f.changeDescription(TextFieldValue("* x\n\n", TextRange(5)), false)
+        assertEquals("* x\n\n", f.description.text)
+    }
+
+    @Test
+    fun recycleDropsCheckedLines() {
+        val item = parse(occ(5, "2020-01-01")).single().copy(description = "- a\n- b\n- c", checked = listOf(1))
+        val f = ItemForm.create(item, item.startDay, null)
+        f.recycle()
+        assertEquals("- a\n- c", f.description.text)
+        assertNull(f.editing)
+        assertEquals(LocalDate.now(), f.startDate)
+    }
+
+    @Test
+    fun offlineRangesNewerWins() {
+        val old = SavedRange(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), parse(occ(1, "2026-12-07"), occ(2, "2026-12-20")))
+        // newer week view: item 1 was deleted, item 3 added
+        val newer = SavedRange(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 13), parse(occ(3, "2026-12-08")))
+        val result = mergeRanges(listOf(old, newer), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))
+        assertEquals(listOf(3, 2), result.map { it.id })
+        assertEquals(listOf(3), mergeRanges(listOf(old, newer), LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 13)).map { it.id })
+    }
+
+    @Test
+    fun inviteTokenFromLinkOrToken() {
+        assertEquals("abc", inviteToken(" https://gc.creafriendly.fr/join/abc "))
+        assertEquals("abc", inviteToken("abc"))
+    }
+}

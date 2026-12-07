@@ -99,5 +99,13 @@
   "edit_policy_creator": "Only the creator",
   "auto_list": "Automatic lists",
   "auto_list_sub": "In a description, a line starting with - * ! ? or + repeats the same character after a line break.",
-  "auto_list_enable": "Enable"
+  "auto_list_enable": "Enable",
+  "offline": "Offline: view only",
+  "offline_no_data": "No data available offline",
+  "error_network": "Cannot reach the server",
+  "join_group": "Join a group",
+  "invite_link": "Invite link",
+  "join": "Join",
+  "share": "Share",
+  "refresh": "Refresh"
 }

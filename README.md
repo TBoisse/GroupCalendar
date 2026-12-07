@@ -59,3 +59,22 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 | PATCH, DELETE | /api/items/{id} | Edit / delete (whole series); 403 if `edit_policy` is `creator` and you are not the creator (see `can_edit` on occurrences) |
 | POST | /api/items/{id}/done | Mark one task occurrence done `{day, done}` |
 | POST | /api/items/{id}/check | Check / uncheck a list line `{line, text, checked}` (shared by everyone); 403 unless you are a participant (or the list has none), 409 if `text` no longer matches the line |
+
+## Android app
+
+Kotlin / Jetpack Compose app in `android/`, talking to the API at `https://gc.creafriendly.fr` (`BASE_URL` in `android/app/build.gradle.kts`).
+Translations come straight from `backend/app/i18n`.
+
+```
+cd android
+./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk (minified)
+./gradlew testDebugUnitTest
+```
+
+Needs JDK 17 and the Android SDK (`ANDROID_HOME` or `android/local.properties`).
+The release APK is signed with the debug key unless `android/keystore.properties` exists (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
+
+Offline: every list of groups, group details, profile and calendar range loaded online is saved on the device and shown when the server cannot be reached,
+read only (creating, editing, deleting, marking done and checking list lines are hidden until the connection is back).
+Invite links (`/join/{token}`) open the app.
