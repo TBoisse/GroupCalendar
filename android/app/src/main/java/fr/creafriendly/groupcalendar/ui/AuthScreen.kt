@@ -76,7 +76,8 @@ fun AuthScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().background(Palette.Stone50).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("GroupCalendar", fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 32.dp))
+        Logo(72.dp, Modifier.padding(top = 32.dp))
+        Text("GroupCalendar", fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         Text(s("tagline"), color = Palette.Stone500, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 28.dp))
         Surface(
             shape = RoundedCornerShape(12.dp),

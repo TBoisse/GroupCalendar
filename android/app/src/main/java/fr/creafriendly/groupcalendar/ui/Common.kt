@@ -2,6 +2,7 @@
 
 package fr.creafriendly.groupcalendar.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -48,7 +50,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import fr.creafriendly.groupcalendar.BuildConfig
+import fr.creafriendly.groupcalendar.R
 import fr.creafriendly.groupcalendar.data.Member
+
+@Composable
+fun Logo(size: Dp, modifier: Modifier = Modifier) = Image(
+    painterResource(R.drawable.logo), contentDescription = null,
+    modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.22f)),
+)
 
 fun photoUrl(path: String?): String? = path?.let { if (it.startsWith("http")) it else BuildConfig.BASE_URL + it }
 

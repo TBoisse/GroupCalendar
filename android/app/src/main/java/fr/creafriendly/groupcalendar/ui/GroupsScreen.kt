@@ -70,7 +70,12 @@ fun GroupsScreen(vm: AppViewModel) {
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("GroupCalendar", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Logo(30.dp)
+                            Text("GroupCalendar", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+                        }
+                    },
                     actions = {
                         if (!vm.offline) TextButton(onClick = { joining = true }) { Text(s("join")) }
                         vm.user?.let { u ->

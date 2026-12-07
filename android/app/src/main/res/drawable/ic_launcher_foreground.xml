@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Calendar page: dark red frame, blue header, three "people" dots -->
+<!-- Launcher foreground: slightly scaled down so the rings stay inside round masks. Converted from backend/app/static/icon.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#4A0000"
-        android:pathData="M38,30h32a8,8 0,0 1,8 8v32a8,8 0,0 1,-8 8h-32a8,8 0,0 1,-8 -8v-32a8,8 0,0 1,8 -8z" />
-    <path android:fillColor="#94B4EB"
-        android:pathData="M38,34h32a4,4 0,0 1,4 4v6h-40v-6a4,4 0,0 1,4 -4z" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M34,48h40v22a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4z" />
-    <path android:fillColor="#4A0000" android:pathData="M40,26h4v10h-4z" />
-    <path android:fillColor="#4A0000" android:pathData="M64,26h4v10h-4z" />
-    <path android:fillColor="#EBCB94" android:pathData="M42,61m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
-    <path android:fillColor="#94B4EB" android:pathData="M54,61m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
-    <path android:fillColor="#4A0000" android:pathData="M66,61m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    android:viewportWidth="1080" android:viewportHeight="1080">
+    <group android:pivotX="540" android:pivotY="540" android:scaleX="0.92" android:scaleY="0.92">
+        <path android:fillColor="#EBCB94" android:pathData="M0,0h1080v1080h-1080z" />
+        <path android:fillColor="#4A0000" android:pathData="M0,0h1080v310h-1080z" />
+        <path android:fillColor="#94B4EB" android:pathData="M380,228 a29,29 0 0 1 29,29 v92 a29,29 0 0 1 -29,29 a29,29 0 0 1 -29,-29 v-92 a29,29 0 0 1 29,-29 z" />
+        <path android:fillColor="#94B4EB" android:pathData="M700,228 a29,29 0 0 1 29,29 v92 a29,29 0 0 1 -29,29 a29,29 0 0 1 -29,-29 v-92 a29,29 0 0 1 29,-29 z" />
+        <group android:translateY="30">
+            <path android:strokeColor="#4A0000" android:strokeWidth="52" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M300,404 H420 L346,536" />
+            <path android:fillColor="#4A0000" android:pathData="M348,680 a152,152 0 1,0 304,0 a152,152 0 1,0 -304,0 z" />
+            <path android:fillColor="#94B4EB" android:pathData="M550,632 a134,134 0 1,0 268,0 a134,134 0 1,0 -268,0 z" />
+            <group>
+                <clip-path android:pathData="M348,680 a152,152 0 1,0 304,0 a152,152 0 1,0 -304,0 z" />
+                <path android:fillColor="#EBCB94" android:pathData="M550,632 a134,134 0 1,0 268,0 a134,134 0 1,0 -268,0 z" />
+            </group>
+        </group>
+    </group>
 </vector>

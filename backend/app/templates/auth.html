@@ -2,6 +2,7 @@
 {% block content %}
 {% set register = mode == "register" %}
 <div class="mx-auto mt-10 max-w-sm">
+  <img src="/static/icon.svg" alt="" class="mx-auto mb-3 size-16 rounded-2xl">
   <h1 class="text-center text-3xl font-bold">GroupCalendar</h1>
   <p class="subtitle mt-1 mb-8 text-center">{{ t("tagline") }}</p>
   <form method="post" action="/{{ mode }}" class="card space-y-4 p-6">
