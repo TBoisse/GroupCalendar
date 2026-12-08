@@ -155,5 +155,6 @@
   "delete_page_deleted_solo_groups": "Les groupes dont vous étiez le seul membre, avec tout leur contenu",
   "delete_page_kept": "Données conservées",
   "delete_page_kept_others": "Les éléments créés par les autres membres restent dans leurs groupes ; vous êtes seulement retiré de leurs participants.",
-  "delete_page_kept_backups": "Aucune sauvegarde n'est conservée : la suppression est définitive et vos données ne peuvent pas être récupérées."
+  "delete_page_kept_backups": "Aucune sauvegarde n'est conservée : la suppression est définitive et vos données ne peuvent pas être récupérées.",
+  "error_too_many": "Trop de tentatives. Réessayez dans {minutes} min."
 }

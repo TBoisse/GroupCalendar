@@ -12,6 +12,7 @@ from .auth import authenticate, create_user, make_token, optional_user, password
 from .config import UPLOAD_DIR
 from .db import get_db
 from .models import Category, Completion, Group, Item, Membership, User
+from .ratelimit import RateLimited, check_login, check_register, login_failed, login_succeeded
 from .recurrence import occurrences
 
 router = APIRouter(prefix="/api")
@@ -192,8 +193,16 @@ class LoginIn(BaseModel):
     password: str
 
 
+def too_many(e: RateLimited) -> HTTPException:
+    return HTTPException(429, f"Too many attempts, try again in {e.minutes} min", headers={"Retry-After": str(e.retry_after)})
+
+
 @router.post("/auth/register")
-def register(data: RegisterIn, db: Session = Depends(get_db)):
+def register(data: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    try:
+        check_register(request)
+    except RateLimited as e:
+        raise too_many(e)
     user = create_user(db, data.email, data.password, data.first_name, data.language)
     if not user:
         raise HTTPException(409, "Email already registered")
@@ -201,10 +210,16 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/login")
-def login(data: LoginIn, db: Session = Depends(get_db)):
+def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
+    try:
+        check_login(request, data.email)
+    except RateLimited as e:
+        raise too_many(e)
     user = authenticate(db, data.email, data.password)
     if not user:
+        login_failed(data.email)
         raise HTTPException(401, "Invalid email or password")
+    login_succeeded(data.email)
     return {"token": make_token(user.id), "user": user_json(user)}
 
 

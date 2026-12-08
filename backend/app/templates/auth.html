@@ -22,7 +22,7 @@
         <h2 class="title">{{ t("create_account") if register else t("sign_in") }}</h2>
         {{ lang_menu() }}
       </div>
-      {% if error %}<p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ t(error) }}</p>{% endif %}
+      {% if error %}<p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ t(error, **(error_values or {})) }}</p>{% endif %}
     </div>
     <input type="hidden" name="next" value="{{ next }}">
     <input type="hidden" name="language" value="{{ lang }}">

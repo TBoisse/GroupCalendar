@@ -155,5 +155,6 @@
   "delete_page_deleted_solo_groups": "Los grupos en los que eras el único miembro, con todo su contenido",
   "delete_page_kept": "Datos que se conservan",
   "delete_page_kept_others": "Los elementos creados por otros miembros permanecen en sus grupos; solo se te quita de sus participantes.",
-  "delete_page_kept_backups": "No se guardan copias de seguridad: la eliminación es definitiva y tus datos no se pueden recuperar."
+  "delete_page_kept_backups": "No se guardan copias de seguridad: la eliminación es definitiva y tus datos no se pueden recuperar.",
+  "error_too_many": "Demasiados intentos. Inténtalo de nuevo en {minutes} min."
 }

@@ -12,6 +12,7 @@ from .auth import authenticate, create_user, make_token, optional_user, password
 from .db import get_db
 from .i18n import DEFAULT_LANGUAGE, LANGUAGES, STRINGS, translate
 from .models import Group, Membership, User
+from .ratelimit import RateLimited, check_login, check_register, login_failed, login_succeeded
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals["t"] = pass_context(lambda ctx, key, **values: translate(ctx["lang"], key, **values))
@@ -54,9 +55,16 @@ def login(
     language: str = Form(DEFAULT_LANGUAGE),
     db: Session = Depends(get_db),
 ):
+    ctx = {"mode": "login", "next": next, "email": email, "lang": language}
+    try:
+        check_login(request, email)
+    except RateLimited as e:
+        return render(request, "auth.html", status_code=429, error="error_too_many", error_values={"minutes": e.minutes}, **ctx)
     user = authenticate(db, email, password)
     if not user:
-        return render(request, "auth.html", status_code=400, mode="login", next=next, email=email, lang=language, error="error_credentials")
+        login_failed(email)
+        return render(request, "auth.html", status_code=400, error="error_credentials", **ctx)
+    login_succeeded(email)
     return logged_in(user, next)
 
 
@@ -77,12 +85,17 @@ def register(
     db: Session = Depends(get_db),
 ):
     language = language if language in LANGUAGES else DEFAULT_LANGUAGE
+    ctx = {"mode": "register", "next": next, "email": email, "first_name": first_name, "lang": language}
     error = "error_password_weak" if not password_strong(password) else "error_password_mismatch" if password != password_confirm else None
-    user = None if error else create_user(db, email, password, first_name, language)
+    if error:
+        return render(request, "auth.html", status_code=400, error=error, **ctx)
+    try:
+        check_register(request)
+    except RateLimited as e:
+        return render(request, "auth.html", status_code=429, error="error_too_many", error_values={"minutes": e.minutes}, **ctx)
+    user = create_user(db, email, password, first_name, language)
     if not user:
-        error = error or "error_email_taken"
-        ctx = {"mode": "register", "next": next, "email": email, "first_name": first_name, "lang": language, "error": error}
-        return render(request, "auth.html", status_code=400, **ctx)
+        return render(request, "auth.html", status_code=400, error="error_email_taken", **ctx)
     return logged_in(user, next)
 
 

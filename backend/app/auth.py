@@ -40,12 +40,15 @@ def make_token(user_id: int) -> str:
     return serializer.dumps(user_id)
 
 
+# Hashed when the email is unknown, so an unknown email takes as long to refuse as a wrong password
+_DUMMY_HASH = hash_password(os.urandom(16).hex())
+
+
 def authenticate(db: Session, email: str, password: str) -> User | None:
     user = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
-    if not user:
-        return None
-    salt, digest = user.password_hash.split("$")
-    return user if hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), digest) else None
+    salt, digest = (user.password_hash if user else _DUMMY_HASH).split("$")
+    ok = hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), digest)
+    return user if user and ok else None
 
 
 def create_user(db: Session, email: str, password: str, first_name: str, language: str) -> User | None:
