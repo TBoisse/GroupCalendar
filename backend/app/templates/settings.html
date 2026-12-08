@@ -3,8 +3,10 @@
 {% block title %}{{ group.name }}{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-2xl space-y-4">
-  <div>
-    <a href="/groups/{{ group.id }}" class="subtitle hover:text-contrast">{{ t("back_to_calendar") }}</a>
+  <div class="flex items-center gap-2">
+    <a href="/groups/{{ group.id }}" title="{{ t("back_to_calendar") }}" aria-label="{{ t("back_to_calendar") }}" class="btn btn-ghost shrink-0 p-1.5">
+      <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    </a>
     <h1 class="title text-2xl">{{ t("group_settings") }}</h1>
   </div>
 
