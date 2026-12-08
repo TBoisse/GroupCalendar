@@ -1,5 +1,16 @@
 {% extends "base.html" %}
+{% from "_macros.html" import flag %}
 {% block content %}
+{% macro required_mark() %}<span class="ml-0.5 text-red-600" aria-hidden="true">*</span>{% endmacro %}
+{% macro password_input(id, autocomplete, extra="") %}
+<div class="relative">
+  <input id="{{ id }}" name="{{ id }}" type="password" required autocomplete="{{ autocomplete }}" class="input pr-10" {{ extra }}>
+  <button type="button" class="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-stone-500 hover:text-contrast" data-toggle-password title="{{ t("password_show") }}" aria-label="{{ t("password_show") }}" data-show="{{ t("password_show") }}" data-hide="{{ t("password_hide") }}">
+    <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-eye><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    <svg viewBox="0 0 24 24" class="hidden size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-eye-off><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M6.6 6.6A18.4 18.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M2 2l20 20"/></svg>
+  </button>
+</div>
+{% endmacro %}
 {% set register = mode == "register" %}
 <div class="mx-auto mt-10 max-w-sm">
   <img src="/static/icon.svg" alt="" class="mx-auto mb-3 size-16 rounded-2xl">
@@ -7,21 +18,44 @@
   <p class="subtitle mt-1 mb-8 text-center">{{ t("tagline") }}</p>
   <form method="post" action="/{{ mode }}" class="card space-y-4 p-6">
     <div>
-      <h2 class="title">{{ t("create_account") if register else t("sign_in") }}</h2>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="title">{{ t("create_account") if register else t("sign_in") }}</h2>
+        <details class="relative" data-lang-menu>
+          <summary class="btn btn-ghost list-none gap-1 p-1.5 [&::-webkit-details-marker]:hidden" title="{{ t("language") }}" aria-label="{{ t("language") }}">{{ flag(lang) }}<svg viewBox="0 0 10 6" class="h-1.5 w-2.5 transition-transform [details[open]_&]:rotate-180" fill="currentColor" aria-hidden="true"><path d="M0 0h10L5 6z"/></svg></summary>
+          <div class="card absolute right-0 z-10 mt-1 flex flex-col p-1 shadow-lg">
+            {% for code, label in languages.items() %}
+            <button type="button" data-lang-switch="{{ code }}" class="btn btn-ghost justify-start whitespace-nowrap {{ "bg-contrast/5" if code == lang }}">{{ flag(code) }}{{ label }}</button>
+            {% endfor %}
+          </div>
+        </details>
+      </div>
       {% if error %}<p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ t(error) }}</p>{% endif %}
     </div>
     <input type="hidden" name="next" value="{{ next }}">
-    <div>
-      <label class="label" for="language">{{ t("language") }}</label>
-      <select id="language" name="language" class="input" data-lang-switch>
-        {% for code, label in languages.items() %}<option value="{{ code }}" {{ "selected" if code == lang }}>{{ label }}</option>{% endfor %}
-      </select>
-    </div>
+    <input type="hidden" name="language" value="{{ lang }}">
     {% if register %}
-    <div><label class="label" for="first_name">{{ t("first_name") }}</label><input id="first_name" name="first_name" value="{{ first_name }}" required maxlength="100" class="input"></div>
+    <div><label class="label" for="first_name">{{ t("first_name") }}{{ required_mark() }}</label><input id="first_name" name="first_name" value="{{ first_name }}" required maxlength="100" class="input" data-keep></div>
     {% endif %}
-    <div><label class="label" for="email">{{ t("email") }}</label><input id="email" name="email" type="email" value="{{ email }}" required class="input"></div>
-    <div><label class="label" for="password">{{ t("password") }}</label><input id="password" name="password" type="password" required minlength="{{ 6 if register else 1 }}" class="input"></div>
+    <div><label class="label" for="email">{{ t("email") }}{% if register %}{{ required_mark() }}{% endif %}</label><input id="email" name="email" type="email" value="{{ email }}" required class="input" data-keep></div>
+    {% if register %}
+    <div>
+      <label class="label" for="password">{{ t("password") }}{{ required_mark() }}</label>
+      {{ password_input("password", "new-password", "data-password") }}
+      <div class="mt-2 flex gap-1" aria-hidden="true">{% for _ in range(3) %}<span class="h-1 flex-1 rounded-full bg-stone-200" data-strength-bar></span>{% endfor %}</div>
+      <ul class="mt-2 space-y-0.5 text-xs">
+        {% for rule in ["length", "digit", "special"] %}
+        <li class="flex items-center gap-1.5 text-stone-500" data-rule="{{ rule }}"><span class="inline-flex size-3.5 items-center justify-center rounded-full border border-current text-[9px] leading-none" data-rule-icon></span>{{ t("password_rule_" ~ rule) }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <label class="label" for="password_confirm">{{ t("password_confirm") }}{{ required_mark() }}</label>
+      {{ password_input("password_confirm", "new-password", "data-password-confirm") }}
+      <p class="mt-1 hidden text-xs" data-match data-ok="{{ t("password_match") }}" data-ko="{{ t("password_mismatch") }}"></p>
+    </div>
+    {% else %}
+    <div><label class="label" for="password">{{ t("password") }}</label>{{ password_input("password", "current-password") }}</div>
+    {% endif %}
     <button class="btn btn-primary w-full">{{ t("create_account_btn") if register else t("sign_in") }}</button>
   </form>
   <p class="subtitle mt-4 text-center">

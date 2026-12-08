@@ -62,6 +62,11 @@ document.addEventListener("submit", async (e) => {
 
 document.addEventListener("click", async (e) => {
   const t = e.target;
+  document.querySelectorAll("details[data-lang-menu][open]").forEach((menu) => menu.contains(t) || menu.removeAttribute("open"));
+  const eye = t.closest("[data-toggle-password]");
+  if (eye) return togglePassword(eye);
+  const lang = t.closest("[data-lang-switch]");
+  if (lang) return switchLanguage(lang.dataset.langSwitch);
   if (t.tagName === "DIALOG") return t.close();
   if (t.closest("[data-close]")) return t.closest("dialog").close();
   const open = t.closest("[data-open]");
@@ -97,11 +102,6 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", async (e) => {
   const input = e.target;
-  if (input.hasAttribute("data-lang-switch")) {
-    const url = new URL(location.href);
-    url.searchParams.set("lang", input.value);
-    return location.replace(url);
-  }
   if (!input.dataset.upload || !input.files.length) return;
   const body = new FormData();
   body.append("file", input.files[0]);
@@ -134,3 +134,67 @@ document.addEventListener("keydown", (e) => {
   if (empty) replaceText(input, lineStart, start, "");
   else replaceText(input, start, end, `\n${marker}`);
 });
+
+// Sign-in / sign-up: changing language reloads the page, keeping first name and email but never the password
+const KEPT_FIELDS = "auth-kept-fields";
+
+function switchLanguage(code) {
+  const kept = Object.fromEntries([...document.querySelectorAll("[data-keep]")].map((input) => [input.name, input.value]));
+  sessionStorage.setItem(KEPT_FIELDS, JSON.stringify(kept));
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set("next", document.querySelector("input[name=next]")?.value || "/groups");
+  url.searchParams.set("lang", code);
+  location.replace(url);
+}
+
+const kept = JSON.parse(sessionStorage.getItem(KEPT_FIELDS) || "null");
+sessionStorage.removeItem(KEPT_FIELDS);
+if (kept) document.querySelectorAll("[data-keep]").forEach((input) => (input.value ||= kept[input.name] || ""));
+
+// Sign-up: live password strength and confirmation feedback
+const PASSWORD_RULES = {
+  length: (p) => p.length >= 8,
+  digit: (p) => /[0-9]/.test(p),
+  special: (p) => /[^\p{L}\p{N}\s]/u.test(p),
+};
+const STRENGTH_COLORS = ["bg-red-500", "bg-amber-400", "bg-green-600"];
+
+function checkPasswords(form) {
+  const password = form.querySelector("[data-password]");
+  const confirmation = form.querySelector("[data-password-confirm]");
+  if (!password) return;
+  let met = 0;
+  for (const [rule, test] of Object.entries(PASSWORD_RULES)) {
+    const ok = test(password.value);
+    met += ok;
+    const item = form.querySelector(`[data-rule=${rule}]`);
+    item.classList.toggle("text-green-700", ok);
+    item.classList.toggle("text-stone-500", !ok);
+    item.querySelector("[data-rule-icon]").textContent = ok ? "✓" : "";
+  }
+  form.querySelectorAll("[data-strength-bar]").forEach((bar, i) => {
+    bar.classList.remove("bg-stone-200", ...STRENGTH_COLORS);
+    bar.classList.add(password.value && i < met ? STRENGTH_COLORS[met - 1] : "bg-stone-200");
+  });
+  password.setCustomValidity(met === 3 ? "" : window.T.error_password_weak);
+
+  const match = form.querySelector("[data-match]");
+  const same = password.value === confirmation.value;
+  match.classList.toggle("hidden", !confirmation.value);
+  match.textContent = same ? match.dataset.ok : match.dataset.ko;
+  match.classList.toggle("text-green-700", same);
+  match.classList.toggle("text-red-700", !same);
+  confirmation.setCustomValidity(same ? "" : match.dataset.ko);
+}
+
+document.addEventListener("input", (e) => e.target.matches?.("[data-password], [data-password-confirm]") && checkPasswords(e.target.form));
+
+function togglePassword(button) {
+  const input = button.parentElement.querySelector("input");
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  button.querySelector("[data-eye]").classList.toggle("hidden", show);
+  button.querySelector("[data-eye-off]").classList.toggle("hidden", !show);
+  button.title = show ? button.dataset.hide : button.dataset.show;
+  button.setAttribute("aria-label", button.title);
+}

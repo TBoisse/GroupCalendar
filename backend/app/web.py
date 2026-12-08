@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .api import get_group, group_json, join_group
-from .auth import authenticate, create_user, make_token, optional_user, web_user
+from .auth import authenticate, create_user, make_token, optional_user, password_strong, web_user
 from .db import get_db
 from .i18n import DEFAULT_LANGUAGE, LANGUAGES, STRINGS, translate
 from .models import Group, Membership, User
@@ -70,15 +70,17 @@ def register(
     request: Request,
     email: str = Form(),
     password: str = Form(),
+    password_confirm: str = Form(),
     first_name: str = Form(),
     next: str = Form("/groups"),
     language: str = Form(DEFAULT_LANGUAGE),
     db: Session = Depends(get_db),
 ):
     language = language if language in LANGUAGES else DEFAULT_LANGUAGE
-    user = create_user(db, email, password, first_name, language) if len(password) >= 6 else None
+    error = "error_password_weak" if not password_strong(password) else "error_password_mismatch" if password != password_confirm else None
+    user = None if error else create_user(db, email, password, first_name, language)
     if not user:
-        error = "error_password_short" if len(password) < 6 else "error_email_taken"
+        error = error or "error_email_taken"
         ctx = {"mode": "register", "next": next, "email": email, "first_name": first_name, "lang": language, "error": error}
         return render(request, "auth.html", status_code=400, **ctx)
     return logged_in(user, next)

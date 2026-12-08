@@ -27,6 +27,15 @@ def hash_password(password: str) -> str:
     return f"{salt.hex()}${_scrypt(password, salt).hex()}"
 
 
+def password_strong(password: str) -> bool:
+    """At least 8 characters, one digit and one special character (neither a letter, a digit nor a space)."""
+    return (
+        len(password) >= 8
+        and any(c in "0123456789" for c in password)
+        and any(not c.isalnum() and not c.isspace() for c in password)
+    )
+
+
 def make_token(user_id: int) -> str:
     return serializer.dumps(user_id)
 

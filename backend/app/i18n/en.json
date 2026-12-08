@@ -128,5 +128,15 @@
   "delete_account": "Delete my account",
   "delete_account_warning": "This cannot be undone. The items you created, those where you are the only participant and the groups where you are the only member will be deleted.",
   "delete_account_type": "Type {word} to confirm",
-  "delete_account_word": "DELETE"
+  "delete_account_word": "DELETE",
+  "error_password_weak": "The password needs at least 8 characters, a digit and a special character",
+  "error_password_mismatch": "The two passwords don't match",
+  "password_confirm": "Confirm password",
+  "password_rule_length": "At least 8 characters",
+  "password_rule_digit": "At least one digit",
+  "password_rule_special": "At least one special character (!, ?, #, @…)",
+  "password_match": "Passwords match",
+  "password_mismatch": "Passwords don't match",
+  "password_show": "Show password",
+  "password_hide": "Hide password"
 }

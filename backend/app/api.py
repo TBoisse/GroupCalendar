@@ -4,11 +4,11 @@ from datetime import date, datetime, time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .auth import authenticate, create_user, make_token, optional_user
+from .auth import authenticate, create_user, make_token, optional_user, password_strong
 from .config import UPLOAD_DIR
 from .db import get_db
 from .models import Category, Completion, Group, Item, Membership, User
@@ -175,9 +175,16 @@ def join_group(db: Session, token: str, user: User) -> Group:
 
 class RegisterIn(BaseModel):
     email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=6)
+    password: str
     first_name: str = Field(min_length=1, max_length=100)
     language: Language = "fr"
+
+    @field_validator("password")
+    @classmethod
+    def strong_password(cls, value: str) -> str:
+        if not password_strong(value):
+            raise ValueError("Password needs at least 8 characters, a digit and a special character")
+        return value
 
 
 class LoginIn(BaseModel):

@@ -128,5 +128,15 @@
   "delete_account": "Supprimer mon compte",
   "delete_account_warning": "Cette action est définitive. Les éléments que vous avez créés, ceux dont vous êtes le seul participant et les groupes dont vous êtes le seul membre seront supprimés.",
   "delete_account_type": "Tapez {word} pour confirmer",
-  "delete_account_word": "SUPPRIMER"
+  "delete_account_word": "SUPPRIMER",
+  "error_password_weak": "Le mot de passe doit contenir au moins 8 caractères, un chiffre et un caractère spécial",
+  "error_password_mismatch": "Les deux mots de passe ne correspondent pas",
+  "password_confirm": "Confirmer le mot de passe",
+  "password_rule_length": "Au moins 8 caractères",
+  "password_rule_digit": "Au moins un chiffre",
+  "password_rule_special": "Au moins un caractère spécial (!, ?, #, @…)",
+  "password_match": "Les mots de passe correspondent",
+  "password_mismatch": "Les mots de passe ne correspondent pas",
+  "password_show": "Afficher le mot de passe",
+  "password_hide": "Masquer le mot de passe"
 }
