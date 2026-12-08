@@ -63,9 +63,19 @@ function textColor(hex) {
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150 ? "#4A0000" : "#FFFFFF";
 }
 
+// Done: a checked task, a list with every line checked, or an event already over
+function isDone(it) {
+  if (it.kind === "task") return it.done;
+  if (it.kind === "list") {
+    const lines = (it.description || "").split("\n").map((line, i) => [line.slice(1).trim(), i]).filter(([text]) => text);
+    return lines.length > 0 && lines.every(([, i]) => it.checked.includes(i));
+  }
+  return it.all_day ? parseDay(it.end) < parseDay(iso(new Date())) : new Date(it.end) < new Date();
+}
+
 function colors(it) {
-  return it.done
-    ? `border-color:${it.color};background:transparent;color:#4A0000`
+  return isDone(it)
+    ? `border-color:${it.color};background:transparent;color:${it.color}`
     : `border-color:${it.color};background:${it.color};color:${textColor(it.color)}`;
 }
 
@@ -257,6 +267,7 @@ async function toggleLine(input) {
     for (const other of state.items.filter((o) => o.id === it.id && (it.recurrence === "none" || o.start === it.start))) other.checked = checked;
     it.checked = checked;
     renderList(it);
+    render();
   };
   const before = it.checked;
   update(input.checked ? [...before, line] : before.filter((i) => i !== line));
