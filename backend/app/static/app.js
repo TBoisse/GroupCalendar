@@ -54,6 +54,7 @@ document.addEventListener("submit", async (e) => {
   }
   if (!form.dataset.api) return;
   e.preventDefault();
+  if (form.dataset.confirm && !confirm(form.dataset.confirm)) return;
   const [method, url] = form.dataset.api.split(" ");
   const data = await api(method, url, Object.fromEntries(new FormData(form)));
   if (form.dataset.redirect) location.href = form.dataset.redirect.replace("{id}", data.id);

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from .auth import authenticate, create_user, email_valid, make_token, optional_user, password_strong
 from .config import UPLOAD_DIR
 from .db import get_db
-from .models import Category, Completion, Group, Item, Membership, User
+from .models import Category, Completion, Group, Item, Membership, User, new_invite_token
 from .images import MAX_BYTES, InvalidImage, clean_photo
 from .ratelimit import RateLimited, check_login, check_register, login_failed, login_succeeded
 from .recurrence import occurrences
@@ -171,10 +171,15 @@ def get_category(db: Session, category_id: int, user: User) -> Category:
     return category
 
 
-def join_group(db: Session, token: str, user: User) -> Group:
+def invited_group(db: Session, token: str) -> Group:
     group = db.scalar(select(Group).where(Group.invite_token == token))
     if not group:
         raise HTTPException(404, "Invalid invite link")
+    return group
+
+
+def join_group(db: Session, token: str, user: User) -> Group:
+    group = invited_group(db, token)
     if not db.get(Membership, (group.id, user.id)):
         db.add(Membership(group_id=group.id, user_id=user.id))
         db.commit()
@@ -363,6 +368,15 @@ def update_group(group_id: IdPath, data: GroupPatch, request: Request, user: Use
         group.auto_list = data.auto_list
     if data.edit_policy is not None:
         group.edit_policy = data.edit_policy
+    db.commit()
+    return group_json(group, str(request.base_url))
+
+
+@router.post("/groups/{group_id}/invite")
+def regenerate_invite(group_id: IdPath, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Replace the invite link: the previous one stops working at once."""
+    group = get_group(db, group_id, user)
+    group.invite_token = new_invite_token()
     db.commit()
     return group_json(group, str(request.base_url))
 

@@ -7,7 +7,7 @@ from jinja2 import pass_context
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .api import EMAIL_MAX, PASSWORD_MAX, IdPath, get_group, group_json, join_group
+from .api import EMAIL_MAX, PASSWORD_MAX, IdPath, get_group, group_json, invited_group, join_group
 from .auth import authenticate, create_user, email_valid, make_token, optional_user, password_strong, web_user
 from .db import get_db
 from .i18n import DEFAULT_LANGUAGE, LANGUAGES, STRINGS, translate
@@ -142,5 +142,14 @@ def delete_account_page(request: Request, user: User | None = Depends(optional_u
 
 
 @router.get("/join/{token}")
+def join_page(token: str, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
+    """Only shows the invitation: joining is a POST, so a link or an image cannot make someone join."""
+    group = invited_group(db, token)
+    if db.get(Membership, (group.id, user.id)):
+        return RedirectResponse(f"/groups/{group.id}", 303)
+    return render(request, "join.html", user, group=group, token=token)
+
+
+@router.post("/join/{token}")
 def join(token: str, user: User = Depends(web_user), db: Session = Depends(get_db)):
     return RedirectResponse(f"/groups/{join_group(db, token, user).id}", 303)

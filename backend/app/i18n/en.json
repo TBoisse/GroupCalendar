@@ -157,5 +157,10 @@
   "delete_page_kept_others": "Items created by other members stay in their groups; you are only removed from their participants.",
   "delete_page_kept_backups": "No backups are kept: the deletion is final and your data cannot be recovered.",
   "error_too_many": "Too many attempts. Try again in {minutes} min.",
-  "error_email_invalid": "Invalid email address"
+  "error_email_invalid": "Invalid email address",
+  "join_prompt": "You are invited to join",
+  "join_button": "Join the group",
+  "invite_regenerate": "Regenerate link",
+  "invite_regenerate_sub": "If the link has been shared too widely, create a new one: the old one will stop working.",
+  "invite_regenerate_confirm": "Create a new link? The old one will stop working."
 }

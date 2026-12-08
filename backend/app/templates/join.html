@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar %}
+{% block title %}{{ group.name }}{% endblock %}
+{% block content %}
+<div class="mx-auto mt-10 max-w-md">
+  <form method="post" action="/join/{{ token }}" class="card space-y-5 p-6 text-center">
+    <div>
+      <p class="subtitle">{{ t("join_prompt") }}</p>
+      <h1 class="title mt-1 text-2xl">{{ group.name }}</h1>
+      {% if group.description %}<p class="subtitle mt-2 line-clamp-3 whitespace-pre-line">{{ group.description }}</p>{% endif %}
+    </div>
+    <div class="flex items-center justify-center gap-2">
+      <div class="flex -space-x-2">
+        {% for m in group.memberships[:5] %}<span class="rounded-full ring-2 ring-white">{{ avatar(m.user, "size-8 text-xs") }}</span>{% endfor %}
+      </div>
+      <span class="subtitle">{{ t("member_many" if group.memberships|length > 1 else "member_one", n=group.memberships|length) }}</span>
+    </div>
+    <div class="flex justify-center gap-2">
+      <a href="/groups" class="btn btn-ghost">{{ t("cancel") }}</a>
+      <button class="btn btn-primary">{{ t("join_button") }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

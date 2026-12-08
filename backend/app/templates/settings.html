@@ -48,6 +48,10 @@
     <input id="invite" value="{{ data.invite_url }}" readonly class="input">
     <button type="button" class="btn btn-accent" data-copy="invite">{{ t("copy") }}</button>
   </div>
+  <form data-api="POST /api/groups/{{ group.id }}/invite" data-confirm="{{ t("invite_regenerate_confirm") }}" class="flex items-center justify-between gap-2">
+    <p class="subtitle">{{ t("invite_regenerate_sub") }}</p>
+    <button class="btn btn-ghost shrink-0">{{ t("invite_regenerate") }}</button>
+  </form>
   {% endcall %}
 
   {% call section(t("members")) %}

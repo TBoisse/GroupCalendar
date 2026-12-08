@@ -157,5 +157,10 @@
   "delete_page_kept_others": "Les éléments créés par les autres membres restent dans leurs groupes ; vous êtes seulement retiré de leurs participants.",
   "delete_page_kept_backups": "Aucune sauvegarde n'est conservée : la suppression est définitive et vos données ne peuvent pas être récupérées.",
   "error_too_many": "Trop de tentatives. Réessayez dans {minutes} min.",
-  "error_email_invalid": "Adresse e-mail invalide"
+  "error_email_invalid": "Adresse e-mail invalide",
+  "join_prompt": "Vous êtes invité à rejoindre",
+  "join_button": "Rejoindre le groupe",
+  "invite_regenerate": "Régénérer le lien",
+  "invite_regenerate_sub": "Si le lien a circulé trop largement, créez-en un nouveau : l'ancien ne fonctionnera plus.",
+  "invite_regenerate_confirm": "Créer un nouveau lien ? L'ancien ne fonctionnera plus."
 }
