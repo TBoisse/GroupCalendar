@@ -122,4 +122,20 @@ class LogicTest {
         // hidden comes from the server
         assertEquals(false, list.hidden)
     }
+
+    @Test
+    fun doneRules() {
+        val now = LocalDateTime.parse("2026-12-08T12:00:00")
+        val list = parse(occ(1, "2026-12-08")).single()
+        assertEquals(false, list.isDone(now))
+        assertEquals(true, list.copy(checked = listOf(0, 1)).isDone(now))
+        assertEquals(false, list.copy(description = "", checked = emptyList()).isDone(now))
+        val event = list.copy(kind = "event")
+        assertEquals(false, event.isDone(now))
+        assertEquals(true, event.copy(end = "2026-12-07T00:00:00").isDone(now))
+        val timed = event.copy(allDay = false, start = "2026-12-08T10:00:00", end = "2026-12-08T11:00:00")
+        assertEquals(true, timed.isDone(now))
+        assertEquals(false, timed.copy(end = "2026-12-08T13:00:00").isDone(now))
+        assertEquals(true, list.copy(kind = "task", done = true).isDone(now))
+    }
 }

@@ -76,6 +76,7 @@ import fr.creafriendly.groupcalendar.AppViewModel
 import fr.creafriendly.groupcalendar.Screen
 import fr.creafriendly.groupcalendar.data.Group
 import fr.creafriendly.groupcalendar.data.Occurrence
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -263,19 +264,20 @@ private fun periodTitle(view: CalView, cursor: LocalDate, s: Strings): String = 
 
 private fun dayShort(d: LocalDate, s: Strings) = d.dayOfWeek.getDisplayName(TextStyle.SHORT, s.locale).capitalized()
 
-/** Item colors: filled with its category color, or outlined once done. */
+/** Item colors: filled with its category color, or outlined (text in the same color) once done. */
 @Composable
 private fun ItemChip(it: Occurrence, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = parseColor(it.color)
     val shape = RoundedCornerShape(4.dp)
+    val done = it.isDone()
     Box(
-        modifier.fillMaxWidth().clip(shape).background(if (it.done) Color.Transparent else color).border(2.dp, color, shape)
+        modifier.fillMaxWidth().clip(shape).background(if (done) Color.Transparent else color).border(2.dp, color, shape)
             .clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 1.dp),
     ) {
         Text(
             (if (it.allDay) "" else it.start.substring(11, 16) + " ") + it.title,
             fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (it.done) Palette.Contrast else textColorOn(it.color),
+            color = if (done) color else textColorOn(it.color),
         )
     }
 }
@@ -313,6 +315,15 @@ private fun daySegments(items: List<Occurrence>, day: LocalDate): List<Segment> 
     return segments
 }
 
+/** Red line at the current time in today's column. */
+@Composable
+private fun NowLine(top: Float) {
+    Box(Modifier.offset(y = top.dp - 1.dp).fillMaxWidth().height(2.dp).background(NowRed))
+    Box(Modifier.offset(x = (-4).dp, y = top.dp - 4.dp).size(8.dp).clip(CircleShape).background(NowRed))
+}
+
+private val NowRed = Color(0xFFEF4444)
+
 @Composable
 private fun WeekView(start: LocalDate, byDay: Map<LocalDate, List<Occurrence>>, readOnly: Boolean, onItem: (Occurrence) -> Unit, onNew: (LocalDate, Int?) -> Unit) {
     val s = LocalStrings.current
@@ -320,6 +331,9 @@ private fun WeekView(start: LocalDate, byDay: Map<LocalDate, List<Occurrence>>, 
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     LaunchedEffect(Unit) { scroll.scrollTo(with(density) { (7 * HOUR).dp.roundToPx() }) }
+    // Current time, refreshed every minute for the red line and past events
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); now = LocalDateTime.now() } }
     val lineColor = Palette.Stone200
     val leftLine = Modifier.drawBehind { drawLine(lineColor, Offset(0f, 0f), Offset(0f, size.height), 1f) }
 
@@ -374,18 +388,20 @@ private fun WeekView(start: LocalDate, byDay: Map<LocalDate, List<Occurrence>>, 
                             val height = max((seg.end - seg.start) / 60f * HOUR, 18f)
                             val color = parseColor(seg.it.color)
                             val shape = RoundedCornerShape(4.dp)
+                            val done = seg.it.isDone(now)
                             Box(
                                 Modifier.offset(x = laneWidth * seg.lane, y = top.dp).width(laneWidth).height(height.dp)
-                                    .clip(shape).background(if (seg.it.done) Color.White else color).border(2.dp, color, shape)
+                                    .clip(shape).background(if (done) Color.White else color).border(2.dp, color, shape)
                                     .clickable { onItem(seg.it) }.padding(horizontal = 2.dp, vertical = 1.dp),
                             ) {
                                 Text(
                                     "${seg.it.start.substring(11, 16)} ${seg.it.title}",
                                     fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, overflow = TextOverflow.Clip,
-                                    color = if (seg.it.done) Palette.Contrast else textColorOn(seg.it.color),
+                                    color = if (done) color else textColorOn(seg.it.color),
                                 )
                             }
                         }
+                        if (d == now.toLocalDate()) NowLine((now.hour + now.minute / 60f) * HOUR)
                     }
                 }
             }

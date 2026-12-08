@@ -68,6 +68,16 @@ data class Occurrence(
     val endDt: LocalDateTime get() = LocalDateTime.parse(end)
     val startDay: LocalDate get() = LocalDate.parse(start.take(10))
     val endDay: LocalDate get() = LocalDate.parse(end.take(10))
+
+    /** Done: a checked task, a list with every line checked, or an event already over (same rules as the web app). */
+    fun isDone(now: LocalDateTime = LocalDateTime.now()): Boolean = when (kind) {
+        "task" -> done
+        "list" -> {
+            val lines = description.split("\n").withIndex().filter { it.value.drop(1).trim().isNotEmpty() }
+            lines.isNotEmpty() && lines.all { it.index in checked }
+        }
+        else -> if (allDay) endDay < now.toLocalDate() else endDt < now
+    }
 }
 
 @Serializable
