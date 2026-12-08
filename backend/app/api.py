@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .auth import authenticate, create_user, make_token, optional_user, password_strong
+from .auth import authenticate, create_user, email_valid, make_token, optional_user, password_strong
 from .config import UPLOAD_DIR
 from .db import get_db
 from .models import Category, Completion, Group, Item, Membership, User
@@ -188,6 +188,13 @@ class RegisterIn(BaseModel):
     password: str = Field(max_length=PASSWORD_MAX)
     first_name: str = Field(min_length=1, max_length=100)
     language: Language = "fr"
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        if not email_valid(value):
+            raise ValueError("Invalid email address")
+        return value
 
     @field_validator("password")
     @classmethod

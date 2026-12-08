@@ -156,5 +156,6 @@
   "delete_page_kept": "Data that is kept",
   "delete_page_kept_others": "Items created by other members stay in their groups; you are only removed from their participants.",
   "delete_page_kept_backups": "No backups are kept: the deletion is final and your data cannot be recovered.",
-  "error_too_many": "Too many attempts. Try again in {minutes} min."
+  "error_too_many": "Too many attempts. Try again in {minutes} min.",
+  "error_email_invalid": "Invalid email address"
 }

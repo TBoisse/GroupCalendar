@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import re
 
 from fastapi import Depends, Request
 from itsdangerous import BadSignature, URLSafeSerializer
@@ -25,6 +26,14 @@ def _scrypt(password: str, salt: bytes) -> bytes:
 def hash_password(password: str) -> str:
     salt = os.urandom(16)
     return f"{salt.hex()}${_scrypt(password, salt).hex()}"
+
+
+# name@domain.tld: no spaces, quotes or brackets in the name; letters, digits and inner hyphens in the domain labels
+EMAIL_RE = re.compile(r"[^@\s\x00-\x1f\"<>()\[\],;:\\]{1,64}@(?=.{1,253}$)(?:[^\W_](?:[\w-]{0,61}[^\W_])?\.)+[^\W\d_]{2,63}")
+
+
+def email_valid(email: str) -> bool:
+    return EMAIL_RE.fullmatch(email.strip()) is not None
 
 
 def password_strong(password: str) -> bool:
