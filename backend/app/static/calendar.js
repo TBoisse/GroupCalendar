@@ -110,6 +110,13 @@ function timedBlock(seg, day) {
   return `<button type="button" data-item="${seg.it.index}" class="absolute z-10 cursor-pointer overflow-hidden rounded-md border-2 px-1 text-left text-[11px] leading-tight font-medium" style="${style}"><span class="opacity-75">${seg.it.start.slice(11, 16)}</span> ${esc(seg.it.title)}</button>`;
 }
 
+// Red line at the current time in today's column
+function nowLine() {
+  const now = new Date();
+  const top = (now.getHours() + now.getMinutes() / 60) * HOUR;
+  return `<div class="pointer-events-none absolute right-0 left-0 z-[15] border-t-2 border-red-500" style="top:${top}px"><span class="absolute -top-[5px] -left-[5px] size-2 rounded-full bg-red-500"></span></div>`;
+}
+
 function renderWeek(map) {
   const [start] = range();
   const days = DAYS.map((_, i) => addDays(start, i));
@@ -127,7 +134,7 @@ function renderWeek(map) {
   const columns = days.map((d) => {
     const slots = hours.map((h) => `<div data-day="${iso(d)}" data-hour="${h}" class="h-12 cursor-pointer border-t border-stone-200 hover:bg-stone-50"></div>`);
     const blocks = daySegments(map[iso(d)] || [], d).map((seg) => timedBlock(seg, d));
-    return `<div class="relative min-w-0 border-l border-stone-200">${slots.join("")}${blocks.join("")}</div>`;
+    return `<div class="relative min-w-0 border-l border-stone-200">${slots.join("")}${blocks.join("")}${isToday(d) ? nowLine() : ""}</div>`;
   });
   return `<div id="week-scroll" class="card scrollbar-thin max-h-[70vh] overflow-y-auto">
     <div class="sticky top-0 z-20 bg-white">
@@ -180,6 +187,9 @@ function render() {
   const grid = document.getElementById("week-scroll");
   if (grid) grid.scrollTop = scroll ?? 7 * HOUR;
 }
+
+// Keep the current time line moving
+setInterval(() => state.view === "week" && render(), 60000);
 
 function setView(view) {
   state.view = view;
