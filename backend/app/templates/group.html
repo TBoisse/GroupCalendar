@@ -142,7 +142,7 @@
       <label class="flex items-center gap-2"><input type="radio" name="monthly_mode" value="date" class="accent-contrast"><span data-slot="mode-date"></span></label>
       <label class="flex items-center gap-2"><input type="radio" name="monthly_mode" value="weekday" class="accent-contrast"><span data-slot="mode-weekday"></span></label>
     </div>
-    <div><label class="label" for="f-description">{{ t("description") }}</label><textarea id="f-description" name="description" rows="3" class="input" data-autolist></textarea>
+    <div><label class="label" for="f-description">{{ t("description") }}</label><textarea id="f-description" name="description" rows="3" maxlength="5000" class="input" data-autolist></textarea>
       <p class="mt-1 text-xs text-stone-500" data-list-only>{{ t("list_hint") }}</p></div>
     <div class="flex flex-wrap items-center gap-2 pt-2">
       <span class="flex-1"></span>

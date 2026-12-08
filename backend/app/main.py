@@ -3,8 +3,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DataError
 
 from . import api, web
 from .auth import LoginRequired
@@ -22,3 +23,9 @@ app.include_router(web.router)
 @app.exception_handler(LoginRequired)
 def login_required(request: Request, _: LoginRequired):
     return RedirectResponse(f"/login?next={quote(request.url.path)}", 303)
+
+
+@app.exception_handler(DataError)
+def invalid_value(request: Request, _: DataError):
+    """Safety net: a value the database refuses (e.g. a number out of a column's range) is the client's error."""
+    return JSONResponse({"detail": "Invalid value"}, status_code=422)

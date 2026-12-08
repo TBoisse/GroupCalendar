@@ -13,7 +13,7 @@
   {% call section(t("details")) %}
   <form data-api="PATCH /api/groups/{{ group.id }}" class="space-y-4">
     <div><label class="label" for="name">{{ t("name") }}</label><input id="name" name="name" value="{{ group.name }}" required maxlength="100" class="input"></div>
-    <div><label class="label" for="description">{{ t("description") }}</label><textarea id="description" name="description" rows="3" class="input" data-autolist>{{ group.description }}</textarea></div>
+    <div><label class="label" for="description">{{ t("description") }}</label><textarea id="description" name="description" rows="3" maxlength="2000" class="input" data-autolist>{{ group.description }}</textarea></div>
     <button class="btn btn-primary">{{ t("save") }}</button>
   </form>
   {% endcall %}

@@ -37,7 +37,7 @@
   <form data-api="POST /api/groups" data-redirect="/groups/{id}" class="space-y-4 p-5">
     <h2 class="title">{{ t("new_group") }}</h2>
     <div><label class="label" for="g-name">{{ t("name") }}</label><input id="g-name" name="name" required maxlength="100" class="input"></div>
-    <div><label class="label" for="g-desc">{{ t("description") }}</label><textarea id="g-desc" name="description" rows="3" class="input"></textarea></div>
+    <div><label class="label" for="g-desc">{{ t("description") }}</label><textarea id="g-desc" name="description" rows="3" maxlength="2000" class="input"></textarea></div>
     <div>
       <label class="label" for="g-policy">{{ t("who_can_edit") }}</label>
       <select id="g-policy" name="edit_policy" class="input">

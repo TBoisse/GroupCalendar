@@ -1,9 +1,9 @@
 import os
 import secrets
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -22,6 +22,15 @@ DEFAULT_COLOR = "#94B4EB"
 Language = Literal["fr", "en", "es"]
 EditPolicy = Literal["all", "creator"]
 LIST_MARKERS = "-*+?!"
+# Ids are PostgreSQL INTEGER columns: a value outside their range is a 422, not a database error
+MAX_ID = 2**31 - 1
+Id = Annotated[int, Field(ge=1, le=MAX_ID)]
+IdPath = Annotated[int, Path(ge=1, le=MAX_ID)]
+# Text limits: generous for real use, small enough that nobody can bloat the database or the responses
+GROUP_DESCRIPTION_MAX = 2000
+ITEM_DESCRIPTION_MAX = 5000
+EMAIL_MAX = 255
+PASSWORD_MAX = 128
 
 
 def current_user(user: User | None = Depends(optional_user)) -> User:
@@ -175,8 +184,8 @@ def join_group(db: Session, token: str, user: User) -> Group:
 # Auth and profile
 
 class RegisterIn(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    password: str
+    email: str = Field(min_length=3, max_length=EMAIL_MAX)
+    password: str = Field(max_length=PASSWORD_MAX)
     first_name: str = Field(min_length=1, max_length=100)
     language: Language = "fr"
 
@@ -189,8 +198,8 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=EMAIL_MAX)
+    password: str = Field(max_length=PASSWORD_MAX)
 
 
 def too_many(e: RateLimited) -> HTTPException:
@@ -294,14 +303,14 @@ def delete_me(response: Response, user: User = Depends(current_user), db: Sessio
 
 class GroupIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    description: str = ""
+    description: str = Field(default="", max_length=GROUP_DESCRIPTION_MAX)
     auto_list: bool = True
     edit_policy: EditPolicy = "all"
 
 
 class GroupPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=GROUP_DESCRIPTION_MAX)
     auto_list: bool | None = None
     edit_policy: EditPolicy | None = None
 
@@ -331,12 +340,12 @@ def create_group(data: GroupIn, request: Request, user: User = Depends(current_u
 
 
 @router.get("/groups/{group_id}")
-def read_group(group_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def read_group(group_id: IdPath, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return group_json(get_group(db, group_id, user), str(request.base_url))
 
 
 @router.patch("/groups/{group_id}")
-def update_group(group_id: int, data: GroupPatch, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_group(group_id: IdPath, data: GroupPatch, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
     if data.name is not None:
         group.name = data.name.strip()
@@ -351,7 +360,7 @@ def update_group(group_id: int, data: GroupPatch, request: Request, user: User =
 
 
 @router.patch("/groups/{group_id}/me")
-def update_nickname(group_id: int, data: NicknameIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_nickname(group_id: IdPath, data: NicknameIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     get_group(db, group_id, user)
     membership = db.get(Membership, (group_id, user.id))
     membership.nickname = data.nickname.strip() or None
@@ -365,7 +374,7 @@ def join(token: str, request: Request, user: User = Depends(current_user), db: S
 
 
 @router.post("/groups/{group_id}/categories")
-def create_category(group_id: int, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_category(group_id: IdPath, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     get_group(db, group_id, user)
     category = Category(group_id=group_id, name=data.name.strip(), color=data.color.lower())
     db.add(category)
@@ -374,7 +383,7 @@ def create_category(group_id: int, data: CategoryIn, user: User = Depends(curren
 
 
 @router.patch("/categories/{category_id}")
-def update_category(category_id: int, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_category(category_id: IdPath, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     category = get_category(db, category_id, user)
     category.name, category.color = data.name.strip(), data.color.lower()
     db.commit()
@@ -382,7 +391,7 @@ def update_category(category_id: int, data: CategoryIn, user: User = Depends(cur
 
 
 @router.delete("/categories/{category_id}", status_code=204)
-def delete_category(category_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def delete_category(category_id: IdPath, user: User = Depends(current_user), db: Session = Depends(get_db)):
     db.delete(get_category(db, category_id, user))
     db.commit()
 
@@ -392,14 +401,14 @@ def delete_category(category_id: int, user: User = Depends(current_user), db: Se
 class ItemIn(BaseModel):
     kind: Literal["task", "event", "list"]
     title: str = Field(min_length=1, max_length=200)
-    description: str = ""
+    description: str = Field(default="", max_length=ITEM_DESCRIPTION_MAX)
     all_day: bool = True
     start: datetime
     end: datetime
-    category_id: int | None = None
+    category_id: Id | None = None
     recurrence: Literal["none", "weekly", "monthly"] = "none"
     monthly_mode: Literal["date", "weekday"] = "date"
-    people: list[int] = []
+    people: list[Id] = []
     occurrence: date | None = None  # occurrence the edit was made from (defaults to today)
     hidden: bool | None = None  # only the participants see it; None keeps the current value (clients without the option)
 
@@ -412,7 +421,7 @@ class DoneIn(BaseModel):
 class CheckIn(BaseModel):
     day: date  # occurrence start day
     line: int = Field(ge=0)
-    text: str  # the line as the client sees it, rejected if the list changed meanwhile
+    text: str = Field(max_length=ITEM_DESCRIPTION_MAX)  # the line as the client sees it, rejected if the list changed meanwhile
     checked: bool
 
 
@@ -461,7 +470,7 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
 
 
 @router.get("/groups/{group_id}/occurrences")
-def list_occurrences(group_id: int, start: date, end: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_occurrences(group_id: IdPath, start: date, end: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
     if (end - start).days > 400:
         raise HTTPException(422, "Range too large")
@@ -482,7 +491,7 @@ def list_occurrences(group_id: int, start: date, end: date, user: User = Depends
 
 
 @router.post("/groups/{group_id}/items")
-def create_item(group_id: int, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_item(group_id: IdPath, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
     item = Item(group_id=group_id, creator_id=user.id)
     apply_item(db, item, data, group)
@@ -492,7 +501,7 @@ def create_item(group_id: int, data: ItemIn, user: User = Depends(current_user),
 
 
 @router.patch("/items/{item_id}")
-def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_item(item_id: IdPath, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     item = get_editable_item(db, item_id, user)
     apply_item(db, item, data, get_group(db, item.group_id, user))
     db.commit()
@@ -500,13 +509,13 @@ def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), 
 
 
 @router.delete("/items/{item_id}", status_code=204)
-def delete_item(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def delete_item(item_id: IdPath, user: User = Depends(current_user), db: Session = Depends(get_db)):
     db.delete(get_editable_item(db, item_id, user))
     db.commit()
 
 
 @router.post("/items/{item_id}/done", status_code=204)
-def set_done(item_id: int, data: DoneIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def set_done(item_id: IdPath, data: DoneIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     item = get_item(db, item_id, user)
     if item.kind != "task":
         raise HTTPException(422, "Only tasks can be marked as done")
@@ -519,7 +528,7 @@ def set_done(item_id: int, data: DoneIn, user: User = Depends(current_user), db:
 
 
 @router.post("/items/{item_id}/check")
-def set_checked(item_id: int, data: CheckIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def set_checked(item_id: IdPath, data: CheckIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     item = get_item(db, item_id, user)
     if item.kind != "list":
         raise HTTPException(422, "Only list lines can be checked")

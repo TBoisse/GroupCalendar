@@ -7,7 +7,7 @@ from jinja2 import pass_context
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .api import get_group, group_json, join_group
+from .api import EMAIL_MAX, PASSWORD_MAX, IdPath, get_group, group_json, join_group
 from .auth import authenticate, create_user, make_token, optional_user, password_strong, web_user
 from .db import get_db
 from .i18n import DEFAULT_LANGUAGE, LANGUAGES, STRINGS, translate
@@ -49,10 +49,10 @@ def login_page(request: Request, next: str = "/groups"):
 @router.post("/login")
 def login(
     request: Request,
-    email: str = Form(),
-    password: str = Form(),
-    next: str = Form("/groups"),
-    language: str = Form(DEFAULT_LANGUAGE),
+    email: str = Form(max_length=EMAIL_MAX),
+    password: str = Form(max_length=PASSWORD_MAX),
+    next: str = Form("/groups", max_length=2000),
+    language: str = Form(DEFAULT_LANGUAGE, max_length=10),
     db: Session = Depends(get_db),
 ):
     ctx = {"mode": "login", "next": next, "email": email, "lang": language}
@@ -76,12 +76,12 @@ def register_page(request: Request, next: str = "/groups"):
 @router.post("/register")
 def register(
     request: Request,
-    email: str = Form(),
-    password: str = Form(),
-    password_confirm: str = Form(),
-    first_name: str = Form(),
-    next: str = Form("/groups"),
-    language: str = Form(DEFAULT_LANGUAGE),
+    email: str = Form(max_length=EMAIL_MAX),
+    password: str = Form(max_length=PASSWORD_MAX),
+    password_confirm: str = Form(max_length=PASSWORD_MAX),
+    first_name: str = Form(max_length=100),
+    next: str = Form("/groups", max_length=2000),
+    language: str = Form(DEFAULT_LANGUAGE, max_length=10),
     db: Session = Depends(get_db),
 ):
     language = language if language in LANGUAGES else DEFAULT_LANGUAGE
@@ -113,13 +113,13 @@ def groups_page(request: Request, user: User = Depends(web_user), db: Session = 
 
 
 @router.get("/groups/{group_id}")
-def group_page(group_id: int, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
+def group_page(group_id: IdPath, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
     return render(request, "group.html", user, group=group, data=group_json(group, str(request.base_url)))
 
 
 @router.get("/groups/{group_id}/settings")
-def settings_page(group_id: int, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
+def settings_page(group_id: IdPath, request: Request, user: User = Depends(web_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
     data = group_json(group, str(request.base_url))
     return render(request, "settings.html", user, group=group, data=data, me=db.get(Membership, (group_id, user.id)))
