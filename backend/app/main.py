@@ -20,6 +20,17 @@ app.include_router(api.router)
 app.include_router(web.router)
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    # Browsers must trust the Content-Type, never guess it from the content
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/uploads/"):
+        # Uploaded files are only ever images: even opened directly, they can run nothing
+        response.headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; sandbox"
+    return response
+
+
 @app.exception_handler(LoginRequired)
 def login_required(request: Request, _: LoginRequired):
     return RedirectResponse(f"/login?next={quote(request.url.path)}", 303)

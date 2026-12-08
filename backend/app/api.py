@@ -12,12 +12,12 @@ from .auth import authenticate, create_user, make_token, optional_user, password
 from .config import UPLOAD_DIR
 from .db import get_db
 from .models import Category, Completion, Group, Item, Membership, User
+from .images import MAX_BYTES, InvalidImage, clean_photo
 from .ratelimit import RateLimited, check_login, check_register, login_failed, login_succeeded
 from .recurrence import occurrences
 
 router = APIRouter(prefix="/api")
 
-PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 DEFAULT_COLOR = "#94B4EB"
 Language = Literal["fr", "en", "es"]
 EditPolicy = Literal["all", "creator"]
@@ -254,12 +254,13 @@ def update_me(data: ProfileIn, user: User = Depends(current_user), db: Session =
 
 @router.post("/me/photo")
 def upload_photo(file: UploadFile, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    ext = PHOTO_TYPES.get(file.content_type)
-    if not ext:
-        raise HTTPException(415, "Unsupported image type")
-    content = file.file.read(5_000_001)
-    if len(content) > 5_000_000:
+    content = file.file.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
         raise HTTPException(413, "Image too large (5 MB max)")
+    try:
+        content, ext = clean_photo(content)
+    except InvalidImage as e:
+        raise HTTPException(415, str(e))
     name = f"{secrets.token_hex(12)}.{ext}"
     with open(os.path.join(UPLOAD_DIR, name), "wb") as f:
         f.write(content)
