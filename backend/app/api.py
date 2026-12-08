@@ -3,7 +3,7 @@ import secrets
 from datetime import date, datetime, time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -111,7 +111,8 @@ def get_editable_item(db: Session, item_id: int, user: User) -> Item:
 
 
 def can_edit(item: Item, group: Group, user: User) -> bool:
-    return group.edit_policy == "all" or item.creator_id == user.id
+    # an item whose creator deleted their account is open to the whole group
+    return group.edit_policy == "all" or item.creator_id in (user.id, None)
 
 
 def can_see(item: Item, user: User) -> bool:
@@ -239,6 +240,32 @@ def upload_photo(file: UploadFile, user: User = Depends(current_user), db: Sessi
     user.photo = name
     db.commit()
     return user_json(user)
+
+
+@router.delete("/me", status_code=204)
+def delete_me(response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Delete the account: the items it created or is the only participant of, and the groups left without members."""
+    group_ids = db.scalars(select(Membership.group_id).where(Membership.user_id == user.id)).all()
+    for item in db.scalars(select(Item).where(Item.creator_id == user.id)).all():
+        db.delete(item)
+    for item in db.scalars(select(Item).where(Item.people.contains(user))).all():
+        if item.creator_id != user.id and len(item.people) == 1:
+            db.delete(item)
+    for membership in db.scalars(select(Membership).where(Membership.user_id == user.id)).all():
+        db.delete(membership)
+    db.flush()
+    for group in db.scalars(select(Group).where(Group.id.in_(group_ids))).all():
+        if not db.scalar(select(Membership.user_id).where(Membership.group_id == group.id).limit(1)):
+            db.delete(group)  # its items and completions go with it (ON DELETE CASCADE)
+    photo = user.photo
+    db.delete(user)
+    db.commit()
+    if photo:
+        try:
+            os.remove(os.path.join(UPLOAD_DIR, photo))
+        except OSError:
+            pass
+    response.delete_cookie("token")
 
 
 # Groups

@@ -25,6 +25,34 @@
   </form>
   {% endcall %}
 
-  <form method="post" action="/logout"><button class="btn btn-danger">{{ t("sign_out") }}</button></form>
+  <div class="flex flex-wrap gap-2">
+    <button type="button" class="btn btn-danger" data-open="sign-out-dialog">{{ t("sign_out") }}</button>
+    <button type="button" class="btn btn-danger" data-open="delete-account-dialog">{{ t("delete_account") }}</button>
+  </div>
 </div>
+
+<dialog id="sign-out-dialog" class="dialog max-w-sm">
+  <form method="post" action="/logout" class="space-y-4 p-5">
+    <h2 class="title">{{ t("sign_out_confirm") }}</h2>
+    <div class="flex justify-end gap-2">
+      <button class="btn btn-ghost">{{ t("sign_out_yes") }}</button>
+      <button type="button" class="btn btn-accent" data-close autofocus>{{ t("sign_out_no") }}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-account-dialog" class="dialog max-w-md">
+  <form data-delete-account class="space-y-4 p-5">
+    <h2 class="title">{{ t("delete_account") }}</h2>
+    <p class="subtitle">{{ t("delete_account_warning") }}</p>
+    <div>
+      <label class="label" for="delete-confirm">{{ t("delete_account_type", word=t("delete_account_word")) }}</label>
+      <input id="delete-confirm" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" data-confirm-word="{{ t("delete_account_word") }}">
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn btn-ghost" data-close>{{ t("cancel") }}</button>
+      <button class="btn bg-red-700 text-white hover:bg-red-800" disabled>{{ t("delete_account") }}</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}

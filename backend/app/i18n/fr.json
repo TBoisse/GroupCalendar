@@ -121,5 +121,12 @@
   "notifications_enable": "Recevoir les rappels",
   "notifications_group_sub": "Seulement pour vous : les autres membres gardent leurs rappels.",
   "notifications_group_enable": "Recevoir les rappels de ce groupe",
-  "notifications_all_off": "Les rappels sont désactivés dans votre profil."
+  "notifications_all_off": "Les rappels sont désactivés dans votre profil.",
+  "sign_out_confirm": "Voulez-vous vraiment vous déconnecter ?",
+  "sign_out_yes": "Oui, je veux",
+  "sign_out_no": "Non, je ne veux pas",
+  "delete_account": "Supprimer mon compte",
+  "delete_account_warning": "Cette action est définitive. Les éléments que vous avez créés, ceux dont vous êtes le seul participant et les groupes dont vous êtes le seul membre seront supprimés.",
+  "delete_account_type": "Tapez {word} pour confirmer",
+  "delete_account_word": "SUPPRIMER"
 }

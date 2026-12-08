@@ -38,6 +38,20 @@ function showMember(id) {
 
 document.addEventListener("submit", async (e) => {
   const form = e.target;
+  if (form.hasAttribute("data-delete-account")) {
+    e.preventDefault();
+    const input = form.querySelector("[data-confirm-word]");
+    if (input.value.trim() !== input.dataset.confirmWord) return;
+    const button = form.querySelector("button:not([type])");
+    button.disabled = true;
+    try {
+      await api("DELETE", "/api/me");
+    } catch {
+      button.disabled = false;
+      return;
+    }
+    return location.replace("/login");
+  }
   if (!form.dataset.api) return;
   e.preventDefault();
   const [method, url] = form.dataset.api.split(" ");
@@ -72,6 +86,13 @@ document.addEventListener("click", async (e) => {
     await api("DELETE", del.dataset.delete);
     location.reload();
   }
+});
+
+// Account deletion: the button unlocks once the confirmation word is typed
+document.addEventListener("input", (e) => {
+  const input = e.target;
+  if (!input.dataset?.confirmWord) return;
+  input.form.querySelector("button:not([type])").disabled = input.value.trim() !== input.dataset.confirmWord;
 });
 
 document.addEventListener("change", async (e) => {

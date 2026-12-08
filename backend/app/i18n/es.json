@@ -121,5 +121,12 @@
   "notifications_enable": "Recibir recordatorios",
   "notifications_group_sub": "Solo para ti: los demás miembros mantienen sus recordatorios.",
   "notifications_group_enable": "Recibir los recordatorios de este grupo",
-  "notifications_all_off": "Los recordatorios están desactivados en tu perfil."
+  "notifications_all_off": "Los recordatorios están desactivados en tu perfil.",
+  "sign_out_confirm": "¿Seguro que quieres cerrar sesión?",
+  "sign_out_yes": "Sí, quiero",
+  "sign_out_no": "No, no quiero",
+  "delete_account": "Eliminar mi cuenta",
+  "delete_account_warning": "Esta acción es definitiva. Se eliminarán los elementos que creaste, aquellos en los que eres el único participante y los grupos en los que eres el único miembro.",
+  "delete_account_type": "Escribe {word} para confirmar",
+  "delete_account_word": "ELIMINAR"
 }

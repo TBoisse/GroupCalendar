@@ -121,5 +121,12 @@
   "notifications_enable": "Get reminders",
   "notifications_group_sub": "Only for you: the other members keep their reminders.",
   "notifications_group_enable": "Get this group's reminders",
-  "notifications_all_off": "Reminders are turned off in your profile."
+  "notifications_all_off": "Reminders are turned off in your profile.",
+  "sign_out_confirm": "Do you really want to sign out?",
+  "sign_out_yes": "Yes, I want to",
+  "sign_out_no": "No, I don't",
+  "delete_account": "Delete my account",
+  "delete_account_warning": "This cannot be undone. The items you created, those where you are the only participant and the groups where you are the only member will be deleted.",
+  "delete_account_type": "Type {word} to confirm",
+  "delete_account_word": "DELETE"
 }
