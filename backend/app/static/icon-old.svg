@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <title>Group Calendar - page beige avec anneaux</title>
+  <defs><clipPath id="ami-a"><circle cx="500" cy="680" r="152"/></clipPath></defs>
+  <rect width="1080" height="1080" fill="#EBCB94"/>
+  <rect width="1080" height="310" fill="#4A0000"/>
+  <rect x="351" y="228" width="58" height="150" rx="29" fill="#94B4EB"/>
+  <rect x="671" y="228" width="58" height="150" rx="29" fill="#94B4EB"/>
+  <g transform="translate(0 30)">
+  <path d="M300 404 H420 L346 536" fill="none" stroke="#4A0000" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="500" cy="680" r="152" fill="#4A0000"/>
+  <circle cx="684" cy="632" r="134" fill="#94B4EB"/>
+  <circle cx="684" cy="632" r="134" fill="#EBCB94" clip-path="url(#ami-a)"/>
+</g></svg>
