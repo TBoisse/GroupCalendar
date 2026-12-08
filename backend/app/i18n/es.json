@@ -138,5 +138,22 @@
   "password_match": "Las contraseñas coinciden",
   "password_mismatch": "Las contraseñas no coinciden",
   "password_show": "Mostrar contraseña",
-  "password_hide": "Ocultar contraseña"
+  "password_hide": "Ocultar contraseña",
+  "delete_page_title": "Eliminar tu cuenta de GroupCalendar",
+  "delete_page_intro": "Puedes eliminar tu cuenta de GroupCalendar y sus datos en cualquier momento.",
+  "delete_page_steps": "Cómo eliminar tu cuenta",
+  "delete_page_step_login": "Inicia sesión en tu cuenta de GroupCalendar.",
+  "delete_page_step_button": "En tu perfil, haz clic en «{button}».",
+  "delete_page_step_confirm": "Escribe {word} para confirmar: la cuenta se elimina de inmediato.",
+  "delete_page_login_button": "Iniciar sesión para eliminar mi cuenta",
+  "delete_page_deleted": "Datos que se eliminan",
+  "delete_page_deleted_account": "Tu cuenta: correo, nombre, contraseña e idioma",
+  "delete_page_deleted_photo": "Tu foto de perfil",
+  "delete_page_deleted_groups": "Tu pertenencia a los grupos y tus apodos",
+  "delete_page_deleted_created": "Las tareas, eventos y listas que creaste",
+  "delete_page_deleted_only_participant": "Los elementos en los que eras el único participante",
+  "delete_page_deleted_solo_groups": "Los grupos en los que eras el único miembro, con todo su contenido",
+  "delete_page_kept": "Datos que se conservan",
+  "delete_page_kept_others": "Los elementos creados por otros miembros permanecen en sus grupos; solo se te quita de sus participantes.",
+  "delete_page_kept_backups": "No se guardan copias de seguridad: la eliminación es definitiva y tus datos no se pueden recuperar."
 }

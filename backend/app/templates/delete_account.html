@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import lang_menu with context %}
+{% block title %}{{ t("delete_page_title") }}{% endblock %}
+{% block content %}
+{% set target = "/profile?delete=1" %}
+<div class="mx-auto max-w-2xl space-y-4">
+  <div class="flex items-start justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <img src="/static/icon.svg" alt="" class="size-12 shrink-0 rounded-xl">
+      <div>
+        <h1 class="title text-2xl">{{ t("delete_page_title") }}</h1>
+        <p class="subtitle">{{ t("delete_page_intro") }}</p>
+      </div>
+    </div>
+    {% if not user %}{{ lang_menu() }}{% endif %}
+  </div>
+
+  <section class="card space-y-4 p-5">
+    <h2 class="text-lg font-semibold">{{ t("delete_page_steps") }}</h2>
+    <ol class="list-decimal space-y-1 pl-5 text-sm">
+      <li>{{ t("delete_page_step_login") }}</li>
+      <li>{{ t("delete_page_step_button", button=t("delete_account")) }}</li>
+      <li>{{ t("delete_page_step_confirm", word=t("delete_account_word")) }}</li>
+    </ol>
+    <a href="{{ target if user else "/login?next=" ~ target|urlencode ~ "&lang=" ~ lang }}" class="btn bg-red-700 text-white hover:bg-red-800">
+      {{ t("delete_account") if user else t("delete_page_login_button") }}
+    </a>
+  </section>
+
+  <section class="card space-y-3 p-5">
+    <h2 class="text-lg font-semibold">{{ t("delete_page_deleted") }}</h2>
+    <ul class="list-disc space-y-1 pl-5 text-sm">
+      {% for key in ["account", "photo", "groups", "created", "only_participant", "solo_groups"] %}<li>{{ t("delete_page_deleted_" ~ key) }}</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="card space-y-3 p-5">
+    <h2 class="text-lg font-semibold">{{ t("delete_page_kept") }}</h2>
+    <ul class="list-disc space-y-1 pl-5 text-sm">
+      <li>{{ t("delete_page_kept_others") }}</li>
+      <li>{{ t("delete_page_kept_backups") }}</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

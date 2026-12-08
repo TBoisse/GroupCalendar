@@ -198,3 +198,6 @@ function togglePassword(button) {
   button.title = show ? button.dataset.hide : button.dataset.show;
   button.setAttribute("aria-label", button.title);
 }
+
+// A dialog asked for by the URL (e.g. /profile?delete=1) opens on load
+document.querySelector("dialog[data-autoopen]")?.showModal();

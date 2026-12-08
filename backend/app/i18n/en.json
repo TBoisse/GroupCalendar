@@ -138,5 +138,22 @@
   "password_match": "Passwords match",
   "password_mismatch": "Passwords don't match",
   "password_show": "Show password",
-  "password_hide": "Hide password"
+  "password_hide": "Hide password",
+  "delete_page_title": "Delete your GroupCalendar account",
+  "delete_page_intro": "You can delete your GroupCalendar account and its data at any time.",
+  "delete_page_steps": "How to delete your account",
+  "delete_page_step_login": "Sign in to your GroupCalendar account.",
+  "delete_page_step_button": "In your profile, click “{button}”.",
+  "delete_page_step_confirm": "Type {word} to confirm: the account is deleted immediately.",
+  "delete_page_login_button": "Sign in to delete my account",
+  "delete_page_deleted": "Data that is deleted",
+  "delete_page_deleted_account": "Your account: email, first name, password and language",
+  "delete_page_deleted_photo": "Your profile photo",
+  "delete_page_deleted_groups": "Your group memberships and nicknames",
+  "delete_page_deleted_created": "The tasks, events and lists you created",
+  "delete_page_deleted_only_participant": "The items where you were the only participant",
+  "delete_page_deleted_solo_groups": "The groups where you were the only member, with all their content",
+  "delete_page_kept": "Data that is kept",
+  "delete_page_kept_others": "Items created by other members stay in their groups; you are only removed from their participants.",
+  "delete_page_kept_backups": "No backups are kept: the deletion is final and your data cannot be recovered."
 }

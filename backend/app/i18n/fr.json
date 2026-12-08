@@ -138,5 +138,22 @@
   "password_match": "Les mots de passe correspondent",
   "password_mismatch": "Les mots de passe ne correspondent pas",
   "password_show": "Afficher le mot de passe",
-  "password_hide": "Masquer le mot de passe"
+  "password_hide": "Masquer le mot de passe",
+  "delete_page_title": "Supprimer votre compte GroupCalendar",
+  "delete_page_intro": "Vous pouvez supprimer à tout moment votre compte GroupCalendar et les données qui y sont liées.",
+  "delete_page_steps": "Comment supprimer votre compte",
+  "delete_page_step_login": "Connectez-vous à votre compte GroupCalendar.",
+  "delete_page_step_button": "Dans votre profil, cliquez sur « {button} ».",
+  "delete_page_step_confirm": "Tapez {word} pour confirmer : la suppression est immédiate.",
+  "delete_page_login_button": "Se connecter pour supprimer mon compte",
+  "delete_page_deleted": "Données supprimées",
+  "delete_page_deleted_account": "Votre compte : e-mail, prénom, mot de passe et langue",
+  "delete_page_deleted_photo": "Votre photo de profil",
+  "delete_page_deleted_groups": "Votre appartenance aux groupes et vos surnoms",
+  "delete_page_deleted_created": "Les tâches, événements et listes que vous avez créés",
+  "delete_page_deleted_only_participant": "Les éléments dont vous étiez le seul participant",
+  "delete_page_deleted_solo_groups": "Les groupes dont vous étiez le seul membre, avec tout leur contenu",
+  "delete_page_kept": "Données conservées",
+  "delete_page_kept_others": "Les éléments créés par les autres membres restent dans leurs groupes ; vous êtes seulement retiré de leurs participants.",
+  "delete_page_kept_backups": "Aucune sauvegarde n'est conservée : la suppression est définitive et vos données ne peuvent pas être récupérées."
 }

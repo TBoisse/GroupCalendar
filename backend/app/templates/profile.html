@@ -41,7 +41,7 @@
   </form>
 </dialog>
 
-<dialog id="delete-account-dialog" class="dialog max-w-md">
+<dialog id="delete-account-dialog" class="dialog max-w-md"{% if open_delete %} data-autoopen{% endif %}>
   <form data-delete-account class="space-y-4 p-5">
     <h2 class="title">{{ t("delete_account") }}</h2>
     <p class="subtitle">{{ t("delete_account_warning") }}</p>

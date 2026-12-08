@@ -113,8 +113,14 @@ def settings_page(group_id: int, request: Request, user: User = Depends(web_user
 
 
 @router.get("/profile")
-def profile_page(request: Request, user: User = Depends(web_user)):
-    return render(request, "profile.html", user)
+def profile_page(request: Request, user: User = Depends(web_user), delete: bool = False):
+    return render(request, "profile.html", user, open_delete=delete)
+
+
+@router.get("/delete-account")
+def delete_account_page(request: Request, user: User | None = Depends(optional_user)):
+    """Public page explaining how to delete an account (the URL given to the Play Store)."""
+    return render(request, "delete_account.html", user)
 
 
 @router.get("/join/{token}")

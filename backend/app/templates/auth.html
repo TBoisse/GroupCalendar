@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import flag %}
+{% from "_macros.html" import lang_menu with context %}
 {% block content %}
 {% macro required_mark() %}<span class="ml-0.5 text-red-600" aria-hidden="true">*</span>{% endmacro %}
 {% macro password_input(id, autocomplete, extra="") %}
@@ -20,14 +20,7 @@
     <div>
       <div class="flex items-center justify-between gap-2">
         <h2 class="title">{{ t("create_account") if register else t("sign_in") }}</h2>
-        <details class="relative" data-lang-menu>
-          <summary class="btn btn-ghost list-none gap-1 p-1.5 [&::-webkit-details-marker]:hidden" title="{{ t("language") }}" aria-label="{{ t("language") }}">{{ flag(lang) }}<svg viewBox="0 0 10 6" class="h-1.5 w-2.5 transition-transform [details[open]_&]:rotate-180" fill="currentColor" aria-hidden="true"><path d="M0 0h10L5 6z"/></svg></summary>
-          <div class="card absolute right-0 z-10 mt-1 flex flex-col p-1 shadow-lg">
-            {% for code, label in languages.items() %}
-            <button type="button" data-lang-switch="{{ code }}" class="btn btn-ghost justify-start whitespace-nowrap {{ "bg-contrast/5" if code == lang }}">{{ flag(code) }}{{ label }}</button>
-            {% endfor %}
-          </div>
-        </details>
+        {{ lang_menu() }}
       </div>
       {% if error %}<p class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ t(error) }}</p>{% endif %}
     </div>
