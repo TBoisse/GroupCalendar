@@ -19,7 +19,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:-change-me}
       UPLOAD_DIR: /data/uploads
     ports:
-      - "8000:8000"
+      - "8002:8002"
     volumes:
       - uploads:/data/uploads
     depends_on:

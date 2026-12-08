@@ -19,6 +19,8 @@ router = APIRouter(prefix="/api")
 PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 DEFAULT_COLOR = "#94B4EB"
 Language = Literal["fr", "en", "es"]
+EditPolicy = Literal["all", "creator"]
+LIST_MARKERS = "-*+?!"
 
 
 def current_user(user: User | None = Depends(optional_user)) -> User:
@@ -48,13 +50,15 @@ def group_json(g: Group, base_url: str) -> dict:
         "id": g.id,
         "name": g.name,
         "description": g.description,
+        "auto_list": g.auto_list,
+        "edit_policy": g.edit_policy,
         "invite_url": f"{base_url}join/{g.invite_token}",
         "members": [member_json(m) for m in g.memberships],
         "categories": [{"id": c.id, "name": c.name, "color": c.color} for c in g.categories],
     }
 
 
-def item_json(item: Item, start: datetime, done_days: set[date]) -> dict:
+def item_json(item: Item, start: datetime, done_days: set[date], editable: bool = True, checkable: bool = True) -> dict:
     return {
         "id": item.id,
         "kind": item.kind,
@@ -67,11 +71,16 @@ def item_json(item: Item, start: datetime, done_days: set[date]) -> dict:
         "series_end": item.end_at.isoformat(),
         "recurrence": item.recurrence,
         "monthly_mode": item.monthly_mode,
+        "recurrence_until": item.recurrence_until.isoformat() if item.recurrence_until else None,
         "category_id": item.category_id,
         "color": item.category.color if item.category else DEFAULT_COLOR,
         "creator_id": item.creator_id,
         "people": [u.id for u in item.people],
+        "hidden": item.hidden,
         "done": start.date() in done_days,
+        "checked": item.checked_lines.get(check_key(item, start.date()), []) if item.kind == "list" else [],
+        "can_edit": editable,
+        "can_check": item.kind == "list" and checkable,
     }
 
 
@@ -89,7 +98,58 @@ def get_item(db: Session, item_id: int, user: User) -> Item:
     if not item:
         raise HTTPException(404, "Item not found")
     get_group(db, item.group_id, user)
+    if not can_see(item, user):
+        raise HTTPException(404, "Item not found")
     return item
+
+
+def get_editable_item(db: Session, item_id: int, user: User) -> Item:
+    item = get_item(db, item_id, user)
+    if not can_edit(item, get_group(db, item.group_id, user), user):
+        raise HTTPException(403, "Only the creator can modify this item")
+    return item
+
+
+def can_edit(item: Item, group: Group, user: User) -> bool:
+    return group.edit_policy == "all" or item.creator_id == user.id
+
+
+def can_see(item: Item, user: User) -> bool:
+    """A hidden item only exists for its participants."""
+    return not item.hidden or user in item.people
+
+
+def can_check(item: Item, user: User) -> bool:
+    """List participants can tick lines; a list without participants is open to the whole group."""
+    return not item.people or user in item.people
+
+
+# Lists: every description line starts with the same marker, one of LIST_MARKERS
+
+def validate_list(description: str) -> None:
+    if description and (description[0] not in LIST_MARKERS or any(line[:1] != description[0] for line in description.split("\n"))):
+        raise HTTPException(422, f"Every line of a list must start with the same marker ({LIST_MARKERS})")
+
+
+def check_key(item: Item, day: date) -> str:
+    """Each occurrence of a repeating list has its own checks."""
+    return "once" if item.recurrence == "none" else day.isoformat()
+
+
+def line_text(line: str) -> str:
+    return line[1:].strip()
+
+
+def remap_checked(old_description: str, checked: list[int], new_description: str) -> list[int]:
+    """Keep lines checked across an edit by matching their text."""
+    old_lines = old_description.split("\n")
+    pending = [line_text(old_lines[i]) for i in checked if i < len(old_lines)]
+    result = []
+    for i, line in enumerate(new_description.split("\n") if new_description else []):
+        if line_text(line) in pending:
+            pending.remove(line_text(line))
+            result.append(i)
+    return result
 
 
 def get_category(db: Session, category_id: int, user: User) -> Category:
@@ -186,6 +246,15 @@ def upload_photo(file: UploadFile, user: User = Depends(current_user), db: Sessi
 class GroupIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str = ""
+    auto_list: bool = True
+    edit_policy: EditPolicy = "all"
+
+
+class GroupPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = None
+    auto_list: bool | None = None
+    edit_policy: EditPolicy | None = None
 
 
 class NicknameIn(BaseModel):
@@ -205,7 +274,7 @@ def list_groups(request: Request, user: User = Depends(current_user), db: Sessio
 
 @router.post("/groups")
 def create_group(data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    group = Group(name=data.name.strip(), description=data.description.strip())
+    group = Group(name=data.name.strip(), description=data.description.strip(), auto_list=data.auto_list, edit_policy=data.edit_policy)
     group.memberships.append(Membership(user=user))
     db.add(group)
     db.commit()
@@ -218,9 +287,16 @@ def read_group(group_id: int, request: Request, user: User = Depends(current_use
 
 
 @router.patch("/groups/{group_id}")
-def update_group(group_id: int, data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_group(group_id: int, data: GroupPatch, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = get_group(db, group_id, user)
-    group.name, group.description = data.name.strip(), data.description.strip()
+    if data.name is not None:
+        group.name = data.name.strip()
+    if data.description is not None:
+        group.description = data.description.strip()
+    if data.auto_list is not None:
+        group.auto_list = data.auto_list
+    if data.edit_policy is not None:
+        group.edit_policy = data.edit_policy
     db.commit()
     return group_json(group, str(request.base_url))
 
@@ -265,7 +341,7 @@ def delete_category(category_id: int, user: User = Depends(current_user), db: Se
 # Items
 
 class ItemIn(BaseModel):
-    kind: Literal["task", "event"]
+    kind: Literal["task", "event", "list"]
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
     all_day: bool = True
@@ -275,6 +351,8 @@ class ItemIn(BaseModel):
     recurrence: Literal["none", "weekly", "monthly"] = "none"
     monthly_mode: Literal["date", "weekday"] = "date"
     people: list[int] = []
+    occurrence: date | None = None  # occurrence the edit was made from (defaults to today)
+    hidden: bool | None = None  # only the participants see it; None keeps the current value (clients without the option)
 
 
 class DoneIn(BaseModel):
@@ -282,8 +360,15 @@ class DoneIn(BaseModel):
     done: bool
 
 
+class CheckIn(BaseModel):
+    day: date  # occurrence start day
+    line: int = Field(ge=0)
+    text: str  # the line as the client sees it, rejected if the list changed meanwhile
+    checked: bool
+
+
 def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
-    all_day = data.all_day or data.kind == "task"
+    all_day = data.all_day or data.kind != "event"
     start, end = data.start.replace(tzinfo=None), data.end.replace(tzinfo=None)
     if all_day:
         start, end = datetime.combine(start.date(), time.min), datetime.combine(end.date(), time.min)
@@ -292,15 +377,43 @@ def apply_item(db: Session, item: Item, data: ItemIn, group: Group) -> None:
     if data.category_id is not None and data.category_id not in {c.id for c in group.categories}:
         raise HTTPException(422, "Unknown category")
     members = {m.user_id: m.user for m in group.memberships}
-    item.kind, item.title, item.description = data.kind, data.title.strip(), data.description.strip()
+    people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
+    hidden = bool(item.hidden) if data.hidden is None else data.hidden
+    if hidden and not people:
+        raise HTTPException(422, "A hidden item needs participants")
+    # Setting "never" from an occurrence of a series stops it there: that occurrence and the earlier ones stay, later ones go
+    recurrence, until = data.recurrence, None
+    cutoff = data.occurrence or date.today()
+    if recurrence == "none" and item.recurrence_until:
+        recurrence, until = item.recurrence, item.recurrence_until  # already stopped: the form shows "never", keep the end
+    elif recurrence == "none" and item.recurrence not in (None, "none") and item.start_at.date() < cutoff and start.date() < cutoff:
+        recurrence, until = item.recurrence, cutoff
+    description = data.description.strip()
+    checked = {}
+    if data.kind == "list":
+        validate_list(description)
+        if item.kind == "list":
+            old = item.checked_lines
+            # one-off <-> repeating: the one-off occurrence is the first of the series, its checks follow it;
+            # later occurrences have no checks yet
+            if item.recurrence == "none" and recurrence != "none":
+                old = {start.date().isoformat(): old["once"]} if "once" in old else {}
+            elif item.recurrence != "none" and recurrence == "none":
+                first = old.get(item.start_at.date().isoformat())
+                old = {"once": first} if first else {}
+            remapped = {key: remap_checked(item.description, lines, description) for key, lines in old.items()}
+            checked = {key: lines for key, lines in remapped.items() if lines}
+    item.checked_lines = checked
+    item.kind, item.title, item.description = data.kind, data.title.strip(), description
     item.all_day, item.start_at, item.end_at = all_day, start, end
-    item.category_id, item.recurrence, item.monthly_mode = data.category_id, data.recurrence, data.monthly_mode
-    item.people = [members[uid] for uid in dict.fromkeys(data.people) if uid in members]
+    item.category_id, item.recurrence, item.monthly_mode = data.category_id, recurrence, data.monthly_mode
+    item.recurrence_until = until
+    item.people, item.hidden = people, hidden
 
 
 @router.get("/groups/{group_id}/occurrences")
 def list_occurrences(group_id: int, start: date, end: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    get_group(db, group_id, user)
+    group = get_group(db, group_id, user)
     if (end - start).days > 400:
         raise HTTPException(422, "Range too large")
     range_start, range_end = datetime.combine(start, time.min), datetime.combine(end, time.max)
@@ -311,8 +424,11 @@ def list_occurrences(group_id: int, start: date, end: date, user: User = Depends
     )
     result = []
     for item in items:
+        if not can_see(item, user):
+            continue
         done_days = {c.day for c in item.completions}
-        result += [item_json(item, s, done_days) for s in occurrences(item, range_start, range_end)]
+        editable, checkable = can_edit(item, group, user), can_check(item, user)
+        result += [item_json(item, s, done_days, editable, checkable) for s in occurrences(item, range_start, range_end)]
     return sorted(result, key=lambda o: (o["start"], o["title"]))
 
 
@@ -323,20 +439,20 @@ def create_item(group_id: int, data: ItemIn, user: User = Depends(current_user),
     apply_item(db, item, data, group)
     db.add(item)
     db.commit()
-    return item_json(item, item.start_at, set())
+    return item_json(item, item.start_at, set(), checkable=can_check(item, user))
 
 
 @router.patch("/items/{item_id}")
 def update_item(item_id: int, data: ItemIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    item = get_item(db, item_id, user)
+    item = get_editable_item(db, item_id, user)
     apply_item(db, item, data, get_group(db, item.group_id, user))
     db.commit()
-    return item_json(item, item.start_at, {c.day for c in item.completions})
+    return item_json(item, item.start_at, {c.day for c in item.completions}, checkable=can_check(item, user))
 
 
 @router.delete("/items/{item_id}", status_code=204)
 def delete_item(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    db.delete(get_item(db, item_id, user))
+    db.delete(get_editable_item(db, item_id, user))
     db.commit()
 
 
@@ -351,3 +467,20 @@ def set_done(item_id: int, data: DoneIn, user: User = Depends(current_user), db:
     elif not data.done and completion:
         db.delete(completion)
     db.commit()
+
+
+@router.post("/items/{item_id}/check")
+def set_checked(item_id: int, data: CheckIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = get_item(db, item_id, user)
+    if item.kind != "list":
+        raise HTTPException(422, "Only list lines can be checked")
+    if not can_check(item, user):
+        raise HTTPException(403, "Only the list participants can check lines")
+    lines = item.description.split("\n") if item.description else []
+    if data.line >= len(lines) or lines[data.line] != data.text:
+        raise HTTPException(409, "The list has changed, reload it")
+    key = check_key(item, data.day)
+    checked = sorted(set(item.checked_lines.get(key, [])) - {data.line} | ({data.line} if data.checked else set()))
+    item.checked_lines = {k: v for k, v in item.checked_lines.items() if k != key} | ({key: checked} if checked else {})
+    db.commit()
+    return {"checked": checked}

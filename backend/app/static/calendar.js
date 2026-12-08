@@ -6,13 +6,16 @@ const DAYS = [...Array(7)].map((_, i) => capitalize(format({ weekday: "short" })
 const WEEKDAYS = [...Array(7)].map((_, i) => format({ weekday: "long" })(new Date(2024, 0, 1 + i)));
 const MONTHS = [...Array(12)].map((_, i) => capitalize(format({ month: "long" })(new Date(2024, i, 1))));
 const short = format({ day: "numeric", month: "short" });
+const longDay = format({ weekday: "long", day: "numeric", month: "long" });
 
 const calendar = document.getElementById("calendar");
 const dialog = document.getElementById("item-dialog");
 const form = document.getElementById("item-form");
+const view = document.getElementById("item-view");
 const f = form.elements;
 const HOUR = 48; // px per hour in the week grid, matches h-12
-const state = { view: localStorage.getItem("view") || "week", cursor: new Date(), items: [], editing: null };
+const state = { view: localStorage.getItem("view") || "week", cursor: new Date(), items: [], editing: null, marker: "-" };
+const MARKERS = "-*+?!";
 
 // Date helpers (local time)
 const pad = (n) => String(n).padStart(2, "0");
@@ -60,9 +63,19 @@ function textColor(hex) {
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150 ? "#4A0000" : "#FFFFFF";
 }
 
+// Done: a checked task, a list with every line checked, or an event already over
+function isDone(it) {
+  if (it.kind === "task") return it.done;
+  if (it.kind === "list") {
+    const lines = (it.description || "").split("\n").map((line, i) => [line.slice(1).trim(), i]).filter(([text]) => text);
+    return lines.length > 0 && lines.every(([, i]) => it.checked.includes(i));
+  }
+  return it.all_day ? parseDay(it.end) < parseDay(iso(new Date())) : new Date(it.end) < new Date();
+}
+
 function colors(it) {
-  return it.done
-    ? `border-color:${it.color};background:transparent;color:#4A0000`
+  return isDone(it)
+    ? `border-color:${it.color};background:transparent;color:${it.color}`
     : `border-color:${it.color};background:${it.color};color:${textColor(it.color)}`;
 }
 
@@ -97,6 +110,13 @@ function timedBlock(seg, day) {
   return `<button type="button" data-item="${seg.it.index}" class="absolute z-10 cursor-pointer overflow-hidden rounded-md border-2 px-1 text-left text-[11px] leading-tight font-medium" style="${style}"><span class="opacity-75">${seg.it.start.slice(11, 16)}</span> ${esc(seg.it.title)}</button>`;
 }
 
+// Red line at the current time in today's column
+function nowLine() {
+  const now = new Date();
+  const top = (now.getHours() + now.getMinutes() / 60) * HOUR;
+  return `<div class="pointer-events-none absolute right-0 left-0 z-[15] border-t-2 border-red-500" style="top:${top}px"><span class="absolute -top-[5px] -left-[5px] size-2 rounded-full bg-red-500"></span></div>`;
+}
+
 function renderWeek(map) {
   const [start] = range();
   const days = DAYS.map((_, i) => addDays(start, i));
@@ -114,12 +134,14 @@ function renderWeek(map) {
   const columns = days.map((d) => {
     const slots = hours.map((h) => `<div data-day="${iso(d)}" data-hour="${h}" class="h-12 cursor-pointer border-t border-stone-200 hover:bg-stone-50"></div>`);
     const blocks = daySegments(map[iso(d)] || [], d).map((seg) => timedBlock(seg, d));
-    return `<div class="relative min-w-0 border-l border-stone-200">${slots.join("")}${blocks.join("")}</div>`;
+    return `<div class="relative min-w-0 border-l border-stone-200">${slots.join("")}${blocks.join("")}${isToday(d) ? nowLine() : ""}</div>`;
   });
-  return `<div class="card overflow-hidden">
-    <div class="${cols} border-b border-stone-200"><div></div>${head.join("")}</div>
-    <div class="${cols} border-b border-stone-200"><div></div>${allDay.join("")}</div>
-    <div id="week-scroll" class="max-h-[65vh] overflow-y-auto"><div class="${cols}"><div>${labels.join("")}</div>${columns.join("")}</div></div>
+  return `<div id="week-scroll" class="card scrollbar-thin max-h-[70vh] overflow-y-auto">
+    <div class="sticky top-0 z-20 bg-white">
+      <div class="${cols} border-b border-stone-200"><div></div>${head.join("")}</div>
+      <div class="${cols} border-b border-stone-200"><div></div>${allDay.join("")}</div>
+    </div>
+    <div class="${cols}"><div>${labels.join("")}</div>${columns.join("")}</div>
   </div>`;
 }
 
@@ -166,6 +188,9 @@ function render() {
   if (grid) grid.scrollTop = scroll ?? 7 * HOUR;
 }
 
+// Keep the current time line moving
+setInterval(() => state.view === "week" && render(), 60000);
+
 function setView(view) {
   state.view = view;
   localStorage.setItem("view", view);
@@ -180,13 +205,127 @@ function shift(dir) {
   load();
 }
 
-// Item form
+// Item details and form
 
-const slot = (name) => form.querySelector(`[data-slot=${name}]`);
+const slot = (name) => dialog.querySelector(`[data-slot=${name}]`);
 const memberName = (id) => G.members.find((m) => m.id === id)?.display_name || tr("former_member");
 
-function openItem(it, day = new Date(), hour) {
+function showPanel(name) {
+  view.hidden = name !== "view";
+  form.hidden = name !== "form";
+}
+
+function when(it) {
+  const s = new Date(it.start);
+  const e = new Date(it.end);
+  const sameDay = iso(s) === iso(e);
+  const time = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  let text;
+  if (it.all_day) text = sameDay ? longDay(s) : `${longDay(s)} - ${longDay(e)}`;
+  else if (sameDay) text = `${longDay(s)}, ${time(s)} - ${time(e)}`;
+  else text = `${longDay(s)} ${time(s)} - ${longDay(e)} ${time(e)}`;
+  const repeat = { weekly: "every_week", monthly: "every_month" }[it.recurrence];
+  const until = it.recurrence_until ? ` ${tr("until", { date: longDay(parseDay(it.recurrence_until)) })}` : "";
+  return capitalize(text) + (repeat ? ` · ${tr(repeat)}${until}` : "");
+}
+
+function openItem(it, day, hour) {
+  if (!it) return openForm(null, day, hour);
   state.editing = it;
+  slot("view-color").style.background = it.color;
+  slot("view-hidden").hidden = !it.hidden;
+  slot("view-title").textContent = it.title;
+  slot("view-when").textContent = when(it);
+  slot("view-creator").textContent = tr("created_by", { name: memberName(it.creator_id) });
+  slot("view-description").textContent = it.description;
+  slot("view-description").hidden = !it.description || it.kind === "list";
+  renderList(it);
+  slot("view-people-label").textContent = tr(it.kind === "task" ? "assigned_to" : "participants");
+  slot("view-people").innerHTML = it.people
+    .map((id) => `<span class="rounded-full border border-contrast bg-primary px-3 py-1 text-sm">${esc(memberName(id))}</span>`)
+    .join("");
+  slot("view-people-block").hidden = !it.people.length;
+  view.querySelector("[data-action=delete]").hidden = !it.can_edit;
+  view.querySelector("[data-action=edit]").hidden = !it.can_edit;
+  const done = view.querySelector("[data-action=done]");
+  done.hidden = it.kind !== "task";
+  done.textContent = tr(it.done ? "mark_not_done" : "mark_done");
+  showPanel("view");
+  if (!dialog.open) dialog.showModal();
+}
+
+// Lists: one checkbox per description line, shared by everyone
+function renderList(it) {
+  const lines = it.kind === "list" && it.description ? it.description.split("\n") : [];
+  slot("view-list").innerHTML = lines
+    .map((line, i) => {
+      const text = line.slice(1).trim();
+      if (!text) return "";
+      const checked = it.checked.includes(i);
+      return `<li><label class="flex items-start gap-2 ${checked ? "text-stone-300" : ""} ${it.can_check ? "cursor-pointer" : ""}">
+        <input type="checkbox" data-line="${i}" class="mt-0.5 size-4 shrink-0 accent-contrast" ${checked ? "checked" : ""} ${it.can_check ? "" : "disabled"}>
+        <span class="break-words">${esc(text)}</span></label></li>`;
+    })
+    .join("");
+  slot("view-list").hidden = !lines.length;
+}
+
+async function toggleLine(input) {
+  const it = state.editing;
+  const line = +input.dataset.line;
+  const update = (checked) => {
+    for (const other of state.items.filter((o) => o.id === it.id && (it.recurrence === "none" || o.start === it.start))) other.checked = checked;
+    it.checked = checked;
+    renderList(it);
+    render();
+  };
+  const before = it.checked;
+  update(input.checked ? [...before, line] : before.filter((i) => i !== line));
+  try {
+    const res = await api("POST", `/api/items/${it.id}/check`, { day: it.start.slice(0, 10), line, text: it.description.split("\n")[line], checked: input.checked });
+    update(res.checked);
+  } catch {
+    update(before);
+  }
+}
+
+// Every line of a list description starts with the same marker, which can only be removed when it is the whole description.
+// Deleting the marker of a line joins it to the line above; typed or pasted lines without a marker get one.
+function normalizeList(deleting = false) {
+  const input = f.description;
+  const { value, selectionStart: caret } = input;
+  if (!value) return;
+  const marker = MARKERS.includes(value[0]) ? value[0] : state.marker;
+  let pos = 0;
+  let shift = 0;
+  const lines = [];
+  value.split("\n").forEach((line, i, all) => {
+    const start = pos;
+    pos += line.length + 1;
+    if (MARKERS.includes(line[0])) return lines.push(marker + line.slice(1));
+    if (deleting && lines.length) {
+      if (caret >= start) shift -= 1;
+      return (lines[lines.length - 1] += line);
+    }
+    if (deleting && !line && i < all.length - 1) {
+      if (caret >= start) shift -= 1;
+      return; // emptied first line: the next line moves up
+    }
+    const prefix = marker + (/^\s/.test(line) ? "" : " ");
+    if (caret >= start) shift += prefix.length;
+    lines.push(prefix + line);
+  });
+  state.marker = marker;
+  const fixed = lines.join("\n");
+  if (fixed === value) return;
+  input.value = fixed;
+  const at = Math.max(0, caret + shift);
+  input.setSelectionRange(at, at);
+}
+
+function openForm(it, day = new Date(), hour) {
+  state.editing = it;
+  state.marker = "-";
   const d = iso(day);
   const timed = !it && hour !== undefined;
   f.kind.value = it?.kind || (timed ? "event" : "task");
@@ -197,39 +336,69 @@ function openItem(it, day = new Date(), hour) {
   f.end_date.value = it ? it.series_end.slice(0, 10) : d;
   f.end_time.value = it ? it.series_end.slice(11, 16) : timed && +hour === 23 ? "23:59" : `${pad(timed ? +hour + 1 : 10)}:00`;
   f.category_id.value = it?.category_id ?? "";
-  f.recurrence.value = it?.recurrence || "none";
+  f.recurrence.value = it?.recurrence_until ? "none" : it?.recurrence || "none";
   f.monthly_mode.value = it?.monthly_mode || "date";
   f.description.value = it?.description || "";
   form.querySelectorAll("[name=people]").forEach((cb) => (cb.checked = !!it?.people.includes(+cb.value)));
+  f.hidden.checked = !!it?.hidden;
   slot("creator").textContent = it ? tr("created_by", { name: memberName(it.creator_id) }) : "";
   sync();
-  dialog.showModal();
+  showPanel("form");
+  if (!dialog.open) dialog.showModal();
 }
 
-function sync() {
-  const task = f.kind.value === "task";
+// Recycle: the form keeps every field but becomes a new item for today (timed: 00:00 to 01:00); a list drops its checked lines
+function recycle() {
+  const source = state.editing;
+  const today = iso(new Date());
+  state.editing = null;
+  if (f.kind.value === "list" && source?.kind === "list") {
+    const saved = source.description.split("\n");
+    const done = source.checked.map((i) => saved[i]?.slice(1).trim());
+    const kept = f.description.value.split("\n").filter((line) => {
+      const i = done.indexOf(line.slice(1).trim());
+      return i < 0 || !done.splice(i, 1);
+    });
+    f.description.value = kept.join("\n");
+  }
+  f.start_date.value = f.end_date.value = today;
+  f.start_time.value = "00:00";
+  f.end_time.value = "01:00";
+  slot("creator").textContent = "";
+  sync();
+}
+
+function sync(e) {
+  const kind = f.kind.value;
+  const task = kind === "task";
   const editing = state.editing;
-  if (task) f.all_day.checked = true;
+  if (kind !== "event") f.all_day.checked = true;
+  if (kind === "list") normalizeList(e?.inputType?.startsWith("delete"));
+  form.querySelector("[data-list-only]").hidden = kind !== "list";
+  form.querySelector("[data-action=recycle]").hidden = !editing;
   if (f.end_date.value < f.start_date.value) f.end_date.value = f.start_date.value;
-  form.querySelector("[data-event-only]").hidden = task;
+  form.querySelector("[data-event-only]").hidden = kind !== "event";
   form.querySelectorAll("[data-timed]").forEach((el) => {
     el.hidden = f.all_day.checked;
     el.required = !f.all_day.checked;
   });
   form.querySelector("[data-monthly]").hidden = f.recurrence.value !== "monthly";
+  slot("hidden-error").hidden = true;
   const start = parseDay(f.start_date.value || iso(new Date()));
   slot("mode-date").textContent = tr("mode_date", { n: start.getDate() });
   slot("mode-weekday").textContent = tr("mode_weekday", { n: window.T.ordinals[Math.floor((start.getDate() - 1) / 7)], day: WEEKDAYS[weekday(start)] });
-  slot("heading").textContent = tr(`${editing ? "edit" : "new"}_${task ? "task" : "event"}`);
+  slot("heading").textContent = tr(`${editing ? "edit" : "new"}_${kind}`);
   slot("people-label").textContent = tr(task ? "assigned_to" : "participants");
-  form.querySelector("[data-action=delete]").hidden = !editing;
-  const done = form.querySelector("[data-action=done]");
-  done.hidden = !editing || editing.kind !== "task";
-  done.textContent = tr(editing?.done ? "mark_not_done" : "mark_done");
 }
 
 async function save(e) {
   e.preventDefault();
+  const people = [...form.querySelectorAll("[name=people]:checked")].map((cb) => +cb.value);
+  // A hidden block is only seen by its participants, so it needs some
+  if (f.hidden.checked && !people.length) {
+    slot("hidden-error").hidden = false;
+    return;
+  }
   const allDay = f.all_day.checked;
   const body = {
     kind: f.kind.value,
@@ -241,7 +410,9 @@ async function save(e) {
     category_id: f.category_id.value ? +f.category_id.value : null,
     recurrence: f.recurrence.value,
     monthly_mode: f.monthly_mode.value,
-    people: [...form.querySelectorAll("[name=people]:checked")].map((cb) => +cb.value),
+    people,
+    hidden: f.hidden.checked,
+    occurrence: state.editing?.start.slice(0, 10) ?? null,
   };
   if (state.editing) await api("PATCH", `/api/items/${state.editing.id}`, body);
   else await api("POST", `/api/groups/${G.id}/items`, body);
@@ -252,6 +423,12 @@ async function save(e) {
 async function action(e) {
   const it = state.editing;
   const name = e.target.closest("[data-action]")?.dataset.action;
+  if (name === "edit") return openForm(it);
+  if (name === "recycle") {
+    if (form.hidden) openForm(it);
+    return recycle();
+  }
+  if (name === "cancel") return it ? openItem(it) : dialog.close();
   if (name === "delete") {
     if (!confirm(tr(it.recurrence === "none" ? "confirm_delete_item" : "confirm_delete_series"))) return;
     await api("DELETE", `/api/items/${it.id}`);
@@ -265,8 +442,16 @@ async function action(e) {
 // Events
 
 form.addEventListener("input", sync);
+dialog.addEventListener("change", (e) => e.target.matches("[data-line]") && toggleLine(e.target));
+// In a list, Enter always starts a new line with the list marker
+f.description.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || f.kind.value !== "list") return;
+  e.preventDefault();
+  const { selectionStart: start, selectionEnd: end, value } = f.description;
+  if (value) replaceText(f.description, start, end, `\n${value[0]} `);
+});
 form.addEventListener("submit", save);
-form.addEventListener("click", action);
+dialog.addEventListener("click", action);
 
 calendar.addEventListener("click", (e) => {
   const t = e.target.closest("[data-item],[data-week],[data-month],[data-day]");

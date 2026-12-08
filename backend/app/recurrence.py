@@ -22,7 +22,7 @@ def occurrences(item: Item, range_start: datetime, range_end: datetime) -> Itera
     else:
         candidates = iter([start])
     for s in candidates:
-        if s > range_end:
+        if s > range_end or (item.recurrence_until and s.date() > item.recurrence_until):
             return
         if s + duration >= range_start:
             yield s

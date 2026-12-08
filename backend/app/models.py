@@ -1,7 +1,7 @@
 import secrets
 from datetime import date, datetime
 
-from sqlalchemy import Column, Date, ForeignKey, String, Table, Text
+from sqlalchemy import JSON, Column, Date, ForeignKey, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -30,6 +30,8 @@ class Group(Base):
     name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
     invite_token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(16))
+    auto_list: Mapped[bool] = mapped_column(default=True, server_default="true")  # continue "-*!?+" lines in descriptions
+    edit_policy: Mapped[str] = mapped_column(String(7), default="all", server_default="all")  # all | creator
     memberships: Mapped[list["Membership"]] = relationship(back_populates="group", cascade="all, delete-orphan", order_by="Membership.joined_at")
     categories: Mapped[list["Category"]] = relationship(cascade="all, delete-orphan", order_by="Category.id")
 
@@ -62,7 +64,7 @@ class Item(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
     creator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
-    kind: Mapped[str] = mapped_column(String(5))  # task | event
+    kind: Mapped[str] = mapped_column(String(5))  # task | event | list
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     all_day: Mapped[bool] = mapped_column(default=True)
@@ -70,6 +72,10 @@ class Item(Base):
     end_at: Mapped[datetime]
     recurrence: Mapped[str] = mapped_column(String(7), default="none")  # none | weekly | monthly
     monthly_mode: Mapped[str] = mapped_column(String(7), default="date")  # date | weekday
+    recurrence_until: Mapped[date | None] = mapped_column(Date)  # last day of a repetition that was stopped
+    hidden: Mapped[bool] = mapped_column(default=False, server_default="false")  # only the participants see it
+    # list: checked line indexes per occurrence, keyed by occurrence day (ISO) or "once" when not repeating
+    checked_lines: Mapped[dict[str, list[int]]] = mapped_column(JSON, default=dict, server_default="{}")
     people: Mapped[list[User]] = relationship(secondary=item_people)
     category: Mapped[Category | None] = relationship()
     completions: Mapped[list["Completion"]] = relationship(cascade="all, delete-orphan")

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App logo. Converted from backend/app/static/icon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="1080" android:viewportHeight="1080">
+    <group android:pivotX="540" android:pivotY="540" android:scaleX="1" android:scaleY="1">
+        <path android:fillColor="#EBCB94" android:pathData="M0,0h1080v1080h-1080z" />
+        <path android:fillColor="#4A0000" android:pathData="M0,0h1080v310h-1080z" />
+        <path android:fillColor="#94B4EB" android:pathData="M380,228 a29,29 0 0 1 29,29 v92 a29,29 0 0 1 -29,29 a29,29 0 0 1 -29,-29 v-92 a29,29 0 0 1 29,-29 z" />
+        <path android:fillColor="#94B4EB" android:pathData="M700,228 a29,29 0 0 1 29,29 v92 a29,29 0 0 1 -29,29 a29,29 0 0 1 -29,-29 v-92 a29,29 0 0 1 29,-29 z" />
+        <group android:translateY="30">
+            <path android:strokeColor="#4A0000" android:strokeWidth="52" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M300,404 H420 L346,536" />
+            <path android:fillColor="#4A0000" android:pathData="M348,680 a152,152 0 1,0 304,0 a152,152 0 1,0 -304,0 z" />
+            <path android:fillColor="#94B4EB" android:pathData="M550,632 a134,134 0 1,0 268,0 a134,134 0 1,0 -268,0 z" />
+            <group>
+                <clip-path android:pathData="M348,680 a152,152 0 1,0 304,0 a152,152 0 1,0 -304,0 z" />
+                <path android:fillColor="#EBCB94" android:pathData="M550,632 a134,134 0 1,0 268,0 a134,134 0 1,0 -268,0 z" />
+            </group>
+        </group>
+    </group>
+</vector>

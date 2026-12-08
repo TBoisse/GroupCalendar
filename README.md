@@ -1,6 +1,6 @@
 # GroupCalendar
 
-Shared group calendar: groups, invite links, tasks and events with recurrence and color categories.
+Shared group calendar: groups, invite links, tasks, events and checklists with recurrence and color categories.
 
 ## Run
 
@@ -49,12 +49,37 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 | GET, PATCH | /api/me | Profile (first name, language) |
 | POST | /api/me/photo | Upload profile photo (multipart `file`) |
 | GET, POST | /api/groups | List / create groups |
-| GET, PATCH | /api/groups/{id} | Group details, members, categories, invite link |
+| GET, PATCH | /api/groups/{id} | Group details, members, categories, invite link, options `auto_list` and `edit_policy` (`all` or `creator`) |
 | PATCH | /api/groups/{id}/me | Set own nickname in the group |
 | POST | /api/join/{token} | Join from invite link |
 | POST | /api/groups/{id}/categories | Add color category |
 | PATCH, DELETE | /api/categories/{id} | Edit / delete color category |
 | GET | /api/groups/{id}/occurrences?start=&end= | Expanded tasks and events for a date range |
-| POST | /api/groups/{id}/items | Create task or event |
-| PATCH, DELETE | /api/items/{id} | Edit / delete (whole series) |
+| POST | /api/groups/{id}/items | Create task, event or list (`kind`); a list description has every line starting with the same marker `-*+?!`; `hidden: true` (needs `people`) shows it only to its participants, everyone else gets 404 |
+| PATCH, DELETE | /api/items/{id} | Edit / delete (whole series); 403 if `edit_policy` is `creator` and you are not the creator (see `can_edit` on occurrences) |
 | POST | /api/items/{id}/done | Mark one task occurrence done `{day, done}` |
+| POST | /api/items/{id}/check | Check / uncheck a list line `{line, text, checked}` (shared by everyone); 403 unless you are a participant (or the list has none), 409 if `text` no longer matches the line |
+
+## Android app
+
+Kotlin / Jetpack Compose app in `android/`, talking to the API at `https://gc.creafriendly.fr` (`BASE_URL` in `android/app/build.gradle.kts`).
+Translations come straight from `backend/app/i18n`.
+
+```
+cd android
+./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk (minified)
+./gradlew testDebugUnitTest
+```
+
+Needs JDK 17 and the Android SDK (`ANDROID_HOME` or `android/local.properties`).
+The release APK is signed with the debug key unless `android/keystore.properties` exists (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
+
+Offline: every list of groups, group details, profile and calendar range loaded online is saved on the device and shown when the server cannot be reached,
+read only (creating, editing, deleting, marking done and checking list lines are hidden until the connection is back).
+Invite links (`/join/{token}`) open the app.
+
+Reminders (local notifications, planned every 6 hours, after each change and after a reboot, from the next 3 days of every group):
+30 minutes before an event with a time, 20:00 the day before anything else (tasks, all-day events, lists).
+Only for blocks without participants or where the user is one; tasks already done are skipped. Tapping one opens its group.
+Each user can turn them off entirely (profile) or for one group (group settings); the choice is saved on the phone and only affects that user.
