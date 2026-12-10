@@ -16,9 +16,12 @@
   <header class="border-b border-stone-200 bg-white">
     <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
       <a href="/groups" class="flex items-center gap-2 text-lg font-bold"><img src="/static/icon.svg" alt="" class="size-8 rounded-lg">GroupCalendar</a>
-      <a href="/profile" class="flex items-center gap-2 text-sm font-medium">
-        <span class="hidden sm:inline">{{ user.first_name }}</span>{{ avatar(user, "size-8 text-xs") }}
-      </a>
+      <div class="flex items-center gap-2">
+        {% if user.is_staff %}<a href="/admin" class="btn btn-ghost px-3 py-1.5">{{ t("admin_panel") }}</a>{% endif %}
+        <a href="/profile" class="flex items-center gap-2 text-sm font-medium">
+          <span class="hidden sm:inline">{{ user.first_name }}</span>{{ avatar(user, "size-8 text-xs") }}
+        </a>
+      </div>
     </div>
   </header>
   {% endif %}

@@ -1,7 +1,7 @@
 import secrets
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Column, Date, ForeignKey, String, Table, Text
+from sqlalchemy import JSON, Boolean, Column, Date, ForeignKey, Integer, String, Table, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -22,6 +22,10 @@ class User(Base):
     first_name: Mapped[str] = mapped_column(String(100), default="")
     photo: Mapped[str | None] = mapped_column(String(255))
     language: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
+    is_staff: Mapped[bool] = mapped_column(default=False, server_default="false")  # sees the /admin panel; set in the database only
+    suspended_at: Mapped[datetime | None]  # a suspended account cannot sign in and its sessions stop working
+    created_at: Mapped[datetime] = mapped_column(default=datetime.now, server_default=func.now())
+    last_seen_at: Mapped[datetime | None]  # updated at most once an hour
 
 
 def new_invite_token() -> str:
@@ -38,6 +42,7 @@ class Group(Base):
     edit_policy: Mapped[str] = mapped_column(String(7), default="all", server_default="all")  # all | creator
     memberships: Mapped[list["Membership"]] = relationship(back_populates="group", cascade="all, delete-orphan", order_by="Membership.joined_at")
     categories: Mapped[list["Category"]] = relationship(cascade="all, delete-orphan", order_by="Category.id")
+    created_at: Mapped[datetime] = mapped_column(default=datetime.now, server_default=func.now())
 
 
 class Membership(Base):
@@ -84,6 +89,7 @@ class Item(Base):
     people: Mapped[list[User]] = relationship(secondary=item_people)
     category: Mapped[Category | None] = relationship()
     completions: Mapped[list["Completion"]] = relationship(cascade="all, delete-orphan")
+    created_at: Mapped[datetime] = mapped_column(default=datetime.now, server_default=func.now(), index=True)
 
 
 class Completion(Base):
@@ -92,3 +98,20 @@ class Completion(Base):
     __tablename__ = "completions"
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
+class Visit(Base):
+    """One visitor of the current day: a daily-salted hash, never an IP or a user id.
+    Days before today are folded into DailyVisits and their rows deleted."""
+
+    __tablename__ = "visits"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(64), primary_key=True)
+    signed_in: Mapped[bool] = mapped_column(Boolean)
+
+
+class DailyVisits(Base):
+    __tablename__ = "daily_visits"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    visitors: Mapped[int] = mapped_column(Integer)
+    signed_in: Mapped[int] = mapped_column(Integer)

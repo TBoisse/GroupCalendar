@@ -258,6 +258,8 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
         login_failed(data.email)
         raise HTTPException(401, "Invalid email or password")
     login_succeeded(data.email)
+    if user.suspended_at:
+        raise HTTPException(403, "This account is suspended")
     return {"token": make_token(user.id), "user": user_json(user)}
 
 
@@ -311,6 +313,15 @@ def delete_me(response: Response, user: User = Depends(current_user), db: Sessio
     if orphaned:
         names = ", ".join(g.name for g in orphaned)
         raise HTTPException(409, f"You are the only admin of {names}: make another member admin first")
+    delete_account(db, user)
+    response.delete_cookie("token")
+
+
+def delete_account(db: Session, user: User) -> None:
+    """Remove a user and what only they used. In a group they were the only admin of (deleted by the staff),
+    the longest-standing member becomes admin."""
+    for group in groups_needing_admin(db, user):
+        next(m for m in group.memberships if m.user_id != user.id).is_admin = True
     group_ids = db.scalars(select(Membership.group_id).where(Membership.user_id == user.id)).all()
     for item in db.scalars(select(Item).where(Item.creator_id == user.id)).all():
         db.delete(item)
@@ -331,7 +342,6 @@ def delete_me(response: Response, user: User = Depends(current_user), db: Sessio
             os.remove(os.path.join(UPLOAD_DIR, photo))
         except OSError:
             pass
-    response.delete_cookie("token")
 
 
 # Groups

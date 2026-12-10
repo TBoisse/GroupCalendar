@@ -107,6 +107,7 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", async (e) => {
   const input = e.target;
+  if (input.matches("select[data-autosubmit]")) return input.form.requestSubmit();
   if (!input.dataset.upload || !input.files.length) return;
   const body = new FormData();
   body.append("file", input.files[0]);

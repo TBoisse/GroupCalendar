@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_macros.html" import section %}
+{% block title %}{{ t("admin_panel") }}{% endblock %}
+{% macro tile(label, value, detail="") %}
+<div class="card p-4">
+  <p class="subtitle">{{ label }}</p>
+  <p class="text-2xl font-semibold tabular-nums">{{ value }}</p>
+  {% if detail %}<p class="subtitle">{{ detail }}</p>{% endif %}
+</div>
+{% endmacro %}
+{% block content %}
+{% set u, g, it, v = stats.users, stats.groups, stats.blocks, stats.visitors %}
+<div class="space-y-4">
+  <h1 class="title text-2xl">{{ t("admin_panel") }}</h1>
+
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {{ tile(t("stats_users"), u.total, t("stats_new_7d_30d", d7=u.new_7d, d30=u.new_30d)) }}
+    {{ tile(t("stats_active"), u.active_1d, t("stats_active_detail", d7=u.active_7d, d30=u.active_30d)) }}
+    {{ tile(t("stats_groups"), g.total, t("stats_groups_detail", avg=g.avg_members, max=g.max_members)) }}
+    {{ tile(t("stats_visitors_today"), v.today, t("stats_visitors_detail", avg=v.avg_7d, total=v.total_30d)) }}
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    {% call section(t("stats_blocks"), t("stats_blocks_total", n=it.total)) %}
+    <table class="w-full text-sm">
+      <thead class="text-left text-stone-500">
+        <tr><th class="py-1 font-medium">{{ t("stats_kind") }}</th><th class="py-1 text-right font-medium">{{ t("stats_total") }}</th><th class="py-1 text-right font-medium">{{ t("stats_30d") }}</th><th class="py-1 text-right font-medium">{{ t("stats_7d") }}</th></tr>
+      </thead>
+      <tbody class="divide-y divide-stone-100 tabular-nums">
+        {% for kind, k in it.by_kind.items() %}
+        <tr><td class="py-1.5">{{ t(kind) }}</td><td class="text-right">{{ k.total }}</td><td class="text-right">{{ k.d30 }}</td><td class="text-right">{{ k.d7 }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <ul class="subtitle space-y-1">
+      <li>{{ t("stats_recurring", n=it.recurring) }}</li>
+      <li>{{ t("stats_hidden", n=it.hidden) }}</li>
+      <li>{{ t("stats_with_category", n=it.with_category, categories=g.categories) }}</li>
+      <li>{{ t("stats_accounts", suspended=u.suspended, staff=u.staff) }}</li>
+    </ul>
+    {% endcall %}
+
+    {% call section(t("stats_daily"), t("stats_daily_sub")) %}
+    {% set peak = [stats.daily|map(attribute="visitors")|max, 1]|max %}
+    <div class="scrollbar-thin max-h-80 overflow-y-auto">
+      <table class="w-full text-sm">
+        <thead class="sticky top-0 bg-white text-left text-stone-500">
+          <tr><th class="py-1 pr-4 font-medium">{{ t("stats_day") }}</th><th class="w-2/5 py-1 font-medium">{{ t("stats_visitors") }}</th><th class="py-1 pl-4 text-right font-medium">{{ t("stats_signups") }}</th><th class="py-1 pl-4 text-right font-medium">{{ t("stats_blocks") }}</th></tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100 tabular-nums">
+          {% for d in stats.daily %}
+          <tr>
+            <td class="py-1.5 pr-4 whitespace-nowrap">{{ d.day }}</td>
+            <td class="py-1.5">
+              <div class="flex items-center gap-2" title="{{ t("stats_signed_in", n=d.signed_in) }}">
+                <span class="h-2 rounded-full bg-accent" style="width: {{ (d.visitors / peak * 100)|round(1) }}%"></span>
+                <span>{{ d.visitors }}</span>
+              </div>
+            </td>
+            <td class="py-1.5 pl-4 text-right">{{ d.signups }}</td>
+            <td class="py-1.5 pl-4 text-right">{{ d.blocks }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endcall %}
+  </div>
+
+  {% call section(t("admin_users"), t("admin_users_sub")) %}
+  <form method="get" action="/admin" class="flex flex-wrap gap-2">
+    <input name="q" value="{{ q }}" maxlength="255" placeholder="{{ t("admin_search_placeholder") }}" class="input min-w-0 flex-1" type="search">
+    <select name="sort" class="input w-auto" aria-label="{{ t("admin_sort") }}" data-autosubmit>
+      {% for s in sorts %}<option value="{{ s }}"{% if s == result.sort %} selected{% endif %}>{{ t("admin_sort_" ~ s) }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-primary">{{ t("admin_search") }}</button>
+  </form>
+  {% if result.users %}
+  <p class="subtitle">{{ t("admin_user_count", n=result.total) }}</p>
+  <ul class="divide-y divide-stone-100">
+    {% for a in result.users %}
+    <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <div class="min-w-0 flex-1">
+        <p class="font-medium break-all">
+          {{ a.first_name }} <span class="subtitle">{{ a.email }}</span>
+          {% if a.is_staff %}<span class="ml-1 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold">{{ t("staff") }}</span>{% endif %}
+          {% if a.suspended_at %}<span class="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{{ t("suspended") }}</span>{% endif %}
+        </p>
+        <p class="subtitle">
+          {{ t("admin_user_detail", created=a.created_at[:10], seen=t("admin_seen_today") if a.last_seen_days == 0 else t("admin_seen_one") if a.last_seen_days == 1 else t("admin_seen_days", n=a.last_seen_days), groups=a.groups, blocks=a.blocks) }}
+        </p>
+      </div>
+      {% if not a.is_staff %}
+      <div class="flex shrink-0 gap-2">
+        <form data-api="PATCH /api/admin/users/{{ a.id }}"{% if not a.suspended_at %} data-confirm="{{ t("admin_suspend_confirm", email=a.email) }}"{% endif %}>
+          <input type="hidden" name="suspended" value="{{ "false" if a.suspended_at else "true" }}">
+          <button class="btn btn-ghost text-sm">{{ t("admin_reactivate") if a.suspended_at else t("admin_suspend") }}</button>
+        </form>
+        <form data-api="DELETE /api/admin/users/{{ a.id }}" data-confirm="{{ t("admin_delete_confirm", email=a.email) }}">
+          <button class="btn btn-danger text-sm">{{ t("delete") }}</button>
+        </form>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if result.pages > 1 %}
+  {% set link = "/admin?" ~ {"q": q, "sort": result.sort}|urlencode ~ "&page=" %}
+  <nav class="flex items-center justify-between gap-2">
+    {% if result.page > 1 %}<a href="{{ link }}{{ result.page - 1 }}" class="btn btn-ghost">← {{ t("admin_previous") }}</a>{% else %}<span></span>{% endif %}
+    <span class="subtitle">{{ t("admin_page", page=result.page, pages=result.pages) }}</span>
+    {% if result.page < result.pages %}<a href="{{ link }}{{ result.page + 1 }}" class="btn btn-ghost">{{ t("admin_next") }} →</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="subtitle">{{ t("admin_no_user") }}</p>
+  {% endif %}
+  {% endcall %}
+</div>
+{% endblock %}

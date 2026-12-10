@@ -42,8 +42,8 @@ def index(user: User | None = Depends(optional_user)):
 
 
 @router.get("/login")
-def login_page(request: Request, next: str = "/groups"):
-    return render(request, "auth.html", mode="login", next=next)
+def login_page(request: Request, next: str = "/groups", suspended: bool = False):
+    return render(request, "auth.html", mode="login", next=next, error="error_suspended" if suspended else None)
 
 
 @router.post("/login")
@@ -65,6 +65,8 @@ def login(
         login_failed(email)
         return render(request, "auth.html", status_code=400, error="error_credentials", **ctx)
     login_succeeded(email)
+    if user.suspended_at:
+        return render(request, "auth.html", status_code=403, error="error_suspended", **ctx)
     return logged_in(user, next)
 
 

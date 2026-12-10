@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import os
 import re
+from datetime import datetime, timedelta
 
 from fastapi import Depends, Request
 from itsdangerous import BadSignature, URLSafeSerializer
@@ -17,6 +18,13 @@ serializer = URLSafeSerializer(SECRET_KEY, salt="auth")
 
 class LoginRequired(Exception):
     pass
+
+
+class AccountSuspended(Exception):
+    """A request carrying the session of a suspended account (403 on the API, back to the sign-in page on the site)."""
+
+
+LAST_SEEN_STEP = timedelta(hours=1)  # last_seen_at is written at most once per hour and user
 
 
 def _scrypt(password: str, salt: bytes) -> bytes:
@@ -70,15 +78,26 @@ def create_user(db: Session, email: str, password: str, first_name: str, languag
     return user
 
 
-def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+def user_id_from_token(request: Request) -> int | None:
+    """The id in the request's token (bearer header or cookie), without any database access."""
     header = request.headers.get("Authorization", "")
     token = header[7:] if header.startswith("Bearer ") else request.cookies.get("token")
-    if not token:
-        return None
     try:
-        return db.get(User, serializer.loads(token))
+        return serializer.loads(token) if token else None
     except BadSignature:
         return None
+
+
+def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+    user_id = user_id_from_token(request)
+    user = db.get(User, user_id) if user_id is not None else None
+    if user and user.suspended_at:
+        raise AccountSuspended()
+    now = datetime.now()
+    if user and (not user.last_seen_at or now - user.last_seen_at >= LAST_SEEN_STEP):
+        user.last_seen_at = now
+        db.commit()
+    return user
 
 
 def web_user(user: User | None = Depends(optional_user)) -> User:

@@ -33,6 +33,27 @@ DATABASE_URL=postgresql+psycopg://... uv run alembic revision --autogenerate -m 
 
 Review the generated file in `migrations/versions/` before committing.
 
+## Staff panel
+
+`/admin` (link in the header for staff accounts, 404 for everyone else): search accounts by email or first name,
+suspend / reactivate or delete them, usage statistics (users, active users, groups, blocks per type, day-by-day table)
+and visitors. Staff accounts cannot be suspended or deleted from the panel.
+
+Staff is set in the database only. To give (or remove with `false`) the role to an existing account:
+
+```
+docker compose exec db psql -U calendar -c "UPDATE users SET is_staff = true WHERE email = 'someone@example.com';"
+```
+
+Check with `docker compose exec db psql -U calendar -c "SELECT email, is_staff FROM users WHERE is_staff;"`.
+The person sees the panel on their next page load, no need to sign in again.
+
+- Suspending an account stops its sessions at once (site and app: API calls answer 403 `This account is suspended`) and refuses sign-in; reactivating restores it.
+- Deleting an account works like `DELETE /api/me`; in groups where it was the only admin, the longest-standing member becomes admin.
+- Visitors are counted without cookies: one visitor per day is a hash of the day, `SECRET_KEY` and either the account (signed in, site or app)
+  or the IP address, browser and language. Only today's hashes are stored; earlier days are kept as one count per day. Robots are skipped.
+- Creation dates (`created_at` on users, groups and blocks) did not exist before: rows created earlier carry the migration's date.
+
 ## Languages
 
 French (default), English and Spanish. Strings live in `app/i18n/{fr,en,es}.json` and are shared by the templates and the JS.
@@ -45,7 +66,7 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | /api/auth/register, /api/auth/login | Get a token (password: 8+ characters with a digit and a special character; rate limited, 429 with `Retry-After`) |
+| POST | /api/auth/register, /api/auth/login | Get a token (password: 8+ characters with a digit and a special character; rate limited, 429 with `Retry-After`; 403 for a suspended account) |
 | GET, PATCH, DELETE | /api/me | Profile (first name, language); DELETE removes the account (see `/delete-account`), 409 while you are the only admin of a group with other members |
 | POST | /api/me/photo | Upload profile photo (multipart `file`) |
 | GET, POST | /api/groups | List / create groups |
@@ -57,6 +78,9 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 | GET, POST | /api/join/{token} | Preview the invited group (`name`, `member_count`, `is_member`) / join it |
 | POST | /api/groups/{id}/categories | Add color category; admin only |
 | PATCH, DELETE | /api/categories/{id} | Edit / delete color category; admin only |
+| GET | /api/admin/users?q=&page=&sort= | Staff only (404 otherwise): accounts matching an email or first name (every account without `q`), 50 per page: `{users, total, page, pages, sort}`; `sort` is `created`, `seen` (last sign-in), `groups` or `blocks` followed by `_desc` (default `created_desc`) or `_asc` |
+| PATCH, DELETE | /api/admin/users/{id} | Staff only: `{suspended}` suspends / reactivates; DELETE deletes the account (403 on staff accounts) |
+| GET | /api/admin/stats | Staff only: users, groups, blocks per type, visitors and the last 30 days |
 | GET | /api/groups/{id}/occurrences?start=&end= | Expanded tasks and events for a date range |
 | POST | /api/groups/{id}/items | Create task, event or list (`kind`); a list description has every line starting with the same marker `-*+?!`; `hidden: true` (needs `people`) shows it only to its participants, everyone else gets 404 |
 | PATCH, DELETE | /api/items/{id} | Edit / delete (whole series); 403 if `edit_policy` is `creator` and you are not the creator (see `can_edit` on occurrences) |
