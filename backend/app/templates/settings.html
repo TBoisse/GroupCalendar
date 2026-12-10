@@ -90,6 +90,11 @@
         <button class="btn btn-ghost text-sm">{{ t("admin_remove") if m.is_admin else t("admin_make") }}</button>
       </form>
       {% endif %}
+      {% if admin and m.user_id != user.id %}
+      <form data-api="DELETE /api/groups/{{ group.id }}/members/{{ m.user_id }}" data-confirm="{{ t("member_remove_confirm", name=m.display_name) }}" class="shrink-0">
+        <button class="btn btn-danger text-sm">{{ t("member_remove") }}</button>
+      </form>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

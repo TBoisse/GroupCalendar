@@ -51,6 +51,7 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 | GET, POST | /api/groups | List / create groups |
 | GET, PATCH | /api/groups/{id} | Group details, members (with `is_admin`), categories, invite link, options `auto_list` and `edit_policy` (`all` or `creator`); PATCH is admin only (403) |
 | PATCH | /api/groups/{id}/members/{user_id} | Admin only: `{is_admin}` promotes a member or removes the role (409 if it would leave the group without admin) |
+| DELETE | /api/groups/{id}/members/{user_id} | Admin only: remove another member (admins included, not yourself: 422); the items they created stay with no creator (editable by everyone), they leave the participants, and hidden items left without participants are deleted |
 | PATCH | /api/groups/{id}/me | Set own nickname in the group |
 | POST | /api/groups/{id}/invite | New invite link (the previous one stops working); admin only |
 | GET, POST | /api/join/{token} | Preview the invited group (`name`, `member_count`, `is_member`) / join it |

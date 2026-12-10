@@ -168,9 +168,11 @@
   "admin_remove": "Remove admin",
   "admin_remove_self_confirm": "Remove your admin role? You will no longer be able to change the group settings.",
   "admin_only_note": "Only the group admins can change these settings.",
-  "members_admin_sub": "Admins manage the group settings and appoint the other admins.",
+  "members_admin_sub": "Admins manage the group settings, appoint the other admins and can remove members.",
   "enabled": "Enabled",
   "disabled": "Disabled",
   "delete_account_successor": "You are the only admin of \"{group}\": choose who becomes admin",
-  "delete_account_successor_pick": "Choose a member"
+  "delete_account_successor_pick": "Choose a member",
+  "member_remove": "Remove",
+  "member_remove_confirm": "Remove {name} from the group? Their items stay, editable by everyone; they can come back with the invite link until it is regenerated."
 }

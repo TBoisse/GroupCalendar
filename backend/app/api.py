@@ -430,6 +430,28 @@ def set_admin(group_id: IdPath, user_id: IdPath, data: AdminIn, user: User = Dep
     return member_json(membership)
 
 
+@router.delete("/groups/{group_id}/members/{user_id}", status_code=204)
+def remove_member(group_id: IdPath, user_id: IdPath, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Admins remove another member, admins included. The items they created stay, open to the whole group;
+    they leave the participants, and the hidden items nobody else takes part in go."""
+    get_admin_group(db, group_id, user)
+    if user_id == user.id:
+        raise HTTPException(422, "You cannot remove yourself")
+    membership = db.get(Membership, (group_id, user_id))
+    if not membership:
+        raise HTTPException(404, "Member not found")
+    removed = membership.user
+    for item in db.scalars(select(Item).where(Item.group_id == group_id).options(selectinload(Item.people))).all():
+        if item.creator_id == user_id:
+            item.creator_id = None
+        if removed in item.people:
+            item.people.remove(removed)
+            if item.hidden and not item.people:
+                db.delete(item)
+    db.delete(membership)
+    db.commit()
+
+
 @router.get("/join/{token}")
 def invite_preview(token: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """What an invite link leads to, without joining: clients ask before calling POST."""
