@@ -162,5 +162,15 @@
   "join_button": "Join the group",
   "invite_regenerate": "Regenerate link",
   "invite_regenerate_sub": "If the link has been shared too widely, create a new one: the old one will stop working.",
-  "invite_regenerate_confirm": "Create a new link? The old one will stop working."
+  "invite_regenerate_confirm": "Create a new link? The old one will stop working.",
+  "admin": "Admin",
+  "admin_make": "Make admin",
+  "admin_remove": "Remove admin",
+  "admin_remove_self_confirm": "Remove your admin role? You will no longer be able to change the group settings.",
+  "admin_only_note": "Only the group admins can change these settings.",
+  "members_admin_sub": "Admins manage the group settings and appoint the other admins.",
+  "enabled": "Enabled",
+  "disabled": "Disabled",
+  "delete_account_successor": "You are the only admin of \"{group}\": choose who becomes admin",
+  "delete_account_successor_pick": "Choose a member"
 }

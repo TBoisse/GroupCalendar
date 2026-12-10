@@ -4,14 +4,18 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import fr.creafriendly.groupcalendar.data.ApiJson
 import fr.creafriendly.groupcalendar.data.Group
+import fr.creafriendly.groupcalendar.data.InvitePreview
 import fr.creafriendly.groupcalendar.data.Occurrence
 import fr.creafriendly.groupcalendar.data.SavedRange
+import fr.creafriendly.groupcalendar.data.Validation
 import fr.creafriendly.groupcalendar.data.mergeRanges
 import fr.creafriendly.groupcalendar.ui.ItemForm
 import fr.creafriendly.groupcalendar.ui.inviteToken
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -137,5 +141,29 @@ class LogicTest {
         assertEquals(true, timed.isDone(now))
         assertEquals(false, timed.copy(end = "2026-12-08T13:00:00").isDone(now))
         assertEquals(true, list.copy(kind = "task", done = true).isDone(now))
+    }
+
+    // Same cases as the server's email check (backend/app/auth.py)
+    @Test
+    fun emailValidation() {
+        listOf("a@b.fr", "prenom.nom+tag@gmail.com", "x_y@sous.domaine.co.uk", "élodie@exemple.fr", "a@münchen.de", "a@my-site.io", "  a@b.fr  ")
+            .forEach { assertTrue(it, Validation.emailValid(it)) }
+        listOf("notanemail", "a@b", "@b.fr", "a@.fr", "a@b.", "a b@c.fr", "a@b c.fr", "a@@b.fr", "a@-b.fr", "a@b-.fr", "a@b.c", "a@b.123", "<a>@b.fr", "x".repeat(65) + "@b.fr")
+            .forEach { assertFalse(it, Validation.emailValid(it)) }
+    }
+
+    @Test
+    fun passwordRules() {
+        assertEquals(listOf(false, true, true), Validation.passwordRules("abc12!"))
+        assertEquals(listOf(true, false, true), Validation.passwordRules("abcdefgh!"))
+        assertEquals(listOf(true, true, false), Validation.passwordRules("abcdefg1"))
+        assertEquals(listOf(true, true, false), Validation.passwordRules("abcdef1 é")) // a space or a letter is not special
+        assertTrue(Validation.passwordStrong("abcdef1!"))
+    }
+
+    @Test
+    fun invitePreview() {
+        val p = ApiJson.decodeFromString<InvitePreview>("""{"id":4,"name":"Famille","description":"","member_count":3,"is_member":false}""")
+        assertEquals(InvitePreview(4, "Famille", "", 3, false), p)
     }
 }

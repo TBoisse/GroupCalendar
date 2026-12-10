@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.creafriendly.groupcalendar.AppViewModel
@@ -124,7 +127,67 @@ fun ProfileScreen(vm: AppViewModel) {
                     )
                 }
             }
-            TextButton(onClick = vm::logout, colors = ButtonDefaults.textButtonColors(contentColor = Palette.Red)) { Text(s("sign_out")) }
+            var askSignOut by remember { mutableStateOf(false) }
+            var askDelete by remember { mutableStateOf(false) }
+            Row {
+                TextButton(onClick = { askSignOut = true }, colors = ButtonDefaults.textButtonColors(contentColor = Palette.Red)) { Text(s("sign_out")) }
+                if (!readOnly) TextButton(onClick = { askDelete = true }, colors = ButtonDefaults.textButtonColors(contentColor = Palette.Red)) {
+                    Text(s("delete_account"))
+                }
+            }
+            if (askSignOut) SignOutDialog(onDismiss = { askSignOut = false }, onConfirm = vm::logout)
+            if (askDelete) DeleteAccountDialog(vm, onDismiss = { askDelete = false })
         }
     }
+}
+
+/** "No" is the highlighted answer: signing out is never one tap away. */
+@Composable
+private fun SignOutDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val s = LocalStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        text = { Text(s("sign_out_confirm"), fontSize = 17.sp) },
+        confirmButton = {
+            Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.Contrast)) {
+                Text(s("sign_out_no"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = Palette.Stone500)) { Text(s("sign_out_yes")) }
+        },
+    )
+}
+
+/** Deletion is only possible once the confirmation word (SUPPRIMER, DELETE, ELIMINAR) is typed. */
+@Composable
+private fun DeleteAccountDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    val s = LocalStrings.current
+    val word = s("delete_account_word")
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = Color.White,
+        title = { Text(s("delete_account")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(s("delete_account_warning"), fontSize = 14.sp, color = Palette.Stone500)
+                OutlinedTextField(
+                    typed, { typed = it.take(30) }, label = { Text(s("delete_account_type", "word" to word)) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { busy = true; vm.deleteAccount(onError = { busy = false }) },
+                enabled = !busy && typed.trim() == word,
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Red, contentColor = Color.White),
+            ) { Text(s("delete_account")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(s("cancel")) } },
+    )
 }

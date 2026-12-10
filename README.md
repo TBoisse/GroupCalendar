@@ -45,15 +45,17 @@ Authenticate with `POST /api/auth/login` and send `Authorization: Bearer <token>
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | /api/auth/register, /api/auth/login | Get a token |
-| GET, PATCH | /api/me | Profile (first name, language) |
+| POST | /api/auth/register, /api/auth/login | Get a token (password: 8+ characters with a digit and a special character; rate limited, 429 with `Retry-After`) |
+| GET, PATCH, DELETE | /api/me | Profile (first name, language); DELETE removes the account (see `/delete-account`), 409 while you are the only admin of a group with other members |
 | POST | /api/me/photo | Upload profile photo (multipart `file`) |
 | GET, POST | /api/groups | List / create groups |
-| GET, PATCH | /api/groups/{id} | Group details, members, categories, invite link, options `auto_list` and `edit_policy` (`all` or `creator`) |
+| GET, PATCH | /api/groups/{id} | Group details, members (with `is_admin`), categories, invite link, options `auto_list` and `edit_policy` (`all` or `creator`); PATCH is admin only (403) |
+| PATCH | /api/groups/{id}/members/{user_id} | Admin only: `{is_admin}` promotes a member or removes the role (409 if it would leave the group without admin) |
 | PATCH | /api/groups/{id}/me | Set own nickname in the group |
-| POST | /api/join/{token} | Join from invite link |
-| POST | /api/groups/{id}/categories | Add color category |
-| PATCH, DELETE | /api/categories/{id} | Edit / delete color category |
+| POST | /api/groups/{id}/invite | New invite link (the previous one stops working); admin only |
+| GET, POST | /api/join/{token} | Preview the invited group (`name`, `member_count`, `is_member`) / join it |
+| POST | /api/groups/{id}/categories | Add color category; admin only |
+| PATCH, DELETE | /api/categories/{id} | Edit / delete color category; admin only |
 | GET | /api/groups/{id}/occurrences?start=&end= | Expanded tasks and events for a date range |
 | POST | /api/groups/{id}/items | Create task, event or list (`kind`); a list description has every line starting with the same marker `-*+?!`; `hidden: true` (needs `people`) shows it only to its participants, everyone else gets 404 |
 | PATCH, DELETE | /api/items/{id} | Edit / delete (whole series); 403 if `edit_policy` is `creator` and you are not the creator (see `can_edit` on occurrences) |
@@ -77,7 +79,7 @@ The release APK is signed with the debug key unless `android/keystore.properties
 
 Offline: every list of groups, group details, profile and calendar range loaded online is saved on the device and shown when the server cannot be reached,
 read only (creating, editing, deleting, marking done and checking list lines are hidden until the connection is back).
-Invite links (`/join/{token}`) open the app.
+Invite links (`/join/{token}`) open the app, which shows the group and joins only once the user confirms.
 
 Reminders (local notifications, planned every 6 hours, after each change and after a reboot, from the next 3 days of every group):
 30 minutes before an event with a time, 20:00 the day before anything else (tasks, all-day events, lists).

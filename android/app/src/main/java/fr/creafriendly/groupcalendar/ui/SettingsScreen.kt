@@ -59,6 +59,7 @@ import fr.creafriendly.groupcalendar.Reminders
 import fr.creafriendly.groupcalendar.data.Category
 import fr.creafriendly.groupcalendar.data.Group
 import fr.creafriendly.groupcalendar.data.Member
+import fr.creafriendly.groupcalendar.data.Validation
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -97,7 +98,7 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                     var name by remember { mutableStateOf(g.name) }
                     var description by remember { mutableStateOf(g.description) }
                     OutlinedTextField(name, { name = it.take(100) }, label = { Text(s("name")) }, singleLine = true, enabled = !readOnly, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(description, { description = it }, label = { Text(s("description")) }, minLines = 2, enabled = !readOnly, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(description, { description = it.take(Validation.GROUP_DESCRIPTION_MAX) }, label = { Text(s("description")) }, minLines = 2, enabled = !readOnly, modifier = Modifier.fillMaxWidth())
                     if (!readOnly) Button(onClick = {
                         saved { vm.repo.updateGroup(g.id, buildJsonObject { put("name", name.trim()); put("description", description.trim()) }) }
                     }, enabled = name.isNotBlank()) { Text(s("save")) }
@@ -166,6 +167,22 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                             Icon(Icons.Default.Share, null, Modifier.size(18.dp))
                             Text(" " + s("share"))
                         }
+                    }
+                    if (!readOnly) {
+                        var askRegenerate by remember { mutableStateOf(false) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s("invite_regenerate_sub"), Modifier.weight(1f), fontSize = 13.sp, color = Palette.Stone500)
+                            TextButton(onClick = { askRegenerate = true }) { Text(s("invite_regenerate")) }
+                        }
+                        if (askRegenerate) AlertDialog(
+                            onDismissRequest = { askRegenerate = false },
+                            containerColor = Color.White,
+                            text = { Text(s("invite_regenerate_confirm")) },
+                            confirmButton = {
+                                TextButton(onClick = { askRegenerate = false; saved { vm.repo.regenerateInvite(g.id) } }) { Text(s("invite_regenerate")) }
+                            },
+                            dismissButton = { TextButton(onClick = { askRegenerate = false }) { Text(s("cancel")) } },
+                        )
                     }
                 }
 

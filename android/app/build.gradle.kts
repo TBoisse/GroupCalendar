@@ -20,8 +20,8 @@ android {
         applicationId = "fr.creafriendly.groupcalendar"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         buildConfigField("String", "BASE_URL", "\"https://gc.creafriendly.fr\"")
     }
 

@@ -162,5 +162,15 @@
   "join_button": "Rejoindre le groupe",
   "invite_regenerate": "Régénérer le lien",
   "invite_regenerate_sub": "Si le lien a circulé trop largement, créez-en un nouveau : l'ancien ne fonctionnera plus.",
-  "invite_regenerate_confirm": "Créer un nouveau lien ? L'ancien ne fonctionnera plus."
+  "invite_regenerate_confirm": "Créer un nouveau lien ? L'ancien ne fonctionnera plus.",
+  "admin": "Admin",
+  "admin_make": "Nommer admin",
+  "admin_remove": "Retirer admin",
+  "admin_remove_self_confirm": "Retirer votre rôle d'admin ? Vous ne pourrez plus modifier les réglages du groupe.",
+  "admin_only_note": "Seuls les admins du groupe peuvent modifier ces réglages.",
+  "members_admin_sub": "Les admins gèrent les réglages du groupe et nomment les autres admins.",
+  "enabled": "Activé",
+  "disabled": "Désactivé",
+  "delete_account_successor": "Vous êtes le seul admin de « {group} » : choisissez qui devient admin",
+  "delete_account_successor_pick": "Choisir un membre"
 }

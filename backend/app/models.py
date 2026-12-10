@@ -45,6 +45,7 @@ class Membership(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     nickname: Mapped[str | None] = mapped_column(String(100))
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default="false")  # manages the group settings and the admins
     joined_at: Mapped[datetime] = mapped_column(default=datetime.now)
     group: Mapped[Group] = relationship(back_populates="memberships")
     user: Mapped[User] = relationship(lazy="joined")

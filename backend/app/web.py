@@ -7,7 +7,7 @@ from jinja2 import pass_context
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .api import EMAIL_MAX, PASSWORD_MAX, IdPath, get_group, group_json, invited_group, join_group
+from .api import EMAIL_MAX, PASSWORD_MAX, IdPath, get_group, group_json, groups_needing_admin, invited_group, join_group
 from .auth import authenticate, create_user, email_valid, make_token, optional_user, password_strong, web_user
 from .db import get_db
 from .i18n import DEFAULT_LANGUAGE, LANGUAGES, STRINGS, translate
@@ -131,8 +131,9 @@ def settings_page(group_id: IdPath, request: Request, user: User = Depends(web_u
 
 
 @router.get("/profile")
-def profile_page(request: Request, user: User = Depends(web_user), delete: bool = False):
-    return render(request, "profile.html", user, open_delete=delete)
+def profile_page(request: Request, user: User = Depends(web_user), db: Session = Depends(get_db), delete: bool = False):
+    # the delete dialog asks to name a new admin for each group the user is the only admin of
+    return render(request, "profile.html", user, open_delete=delete, successions=groups_needing_admin(db, user))
 
 
 @router.get("/delete-account")

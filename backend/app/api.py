@@ -52,7 +52,7 @@ def user_json(u: User) -> dict:
 
 
 def member_json(m: Membership) -> dict:
-    return {**user_json(m.user), "nickname": m.nickname, "display_name": m.display_name}
+    return {**user_json(m.user), "nickname": m.nickname, "display_name": m.display_name, "is_admin": m.is_admin}
 
 
 def group_json(g: Group, base_url: str) -> dict:
@@ -101,6 +101,23 @@ def get_group(db: Session, group_id: int, user: User) -> Group:
     if not membership:
         raise HTTPException(404, "Group not found")
     return membership.group
+
+
+def get_admin_group(db: Session, group_id: int, user: User) -> Group:
+    """Only admins change the group settings (details, options, invite link, colors, admins)."""
+    group = get_group(db, group_id, user)
+    if not db.get(Membership, (group_id, user.id)).is_admin:
+        raise HTTPException(403, "Only the group admins can do this")
+    return group
+
+
+def groups_needing_admin(db: Session, user: User) -> list[Group]:
+    """Groups the user is the only admin of while other members remain: someone must be promoted first."""
+    groups = db.scalars(select(Group).join(Membership).where(Membership.user_id == user.id, Membership.is_admin)).all()
+    return [
+        g for g in groups
+        if len(g.memberships) > 1 and not any(m.is_admin for m in g.memberships if m.user_id != user.id)
+    ]
 
 
 def get_item(db: Session, item_id: int, user: User) -> Item:
@@ -167,7 +184,7 @@ def get_category(db: Session, category_id: int, user: User) -> Category:
     category = db.get(Category, category_id)
     if not category:
         raise HTTPException(404, "Category not found")
-    get_group(db, category.group_id, user)
+    get_admin_group(db, category.group_id, user)
     return category
 
 
@@ -288,7 +305,12 @@ def upload_photo(file: UploadFile, user: User = Depends(current_user), db: Sessi
 
 @router.delete("/me", status_code=204)
 def delete_me(response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Delete the account: the items it created or is the only participant of, and the groups left without members."""
+    """Delete the account: the items it created or is the only participant of, and the groups left without members.
+    Refused (409) while the user is the only admin of a group that has other members: promote one of them first."""
+    orphaned = groups_needing_admin(db, user)
+    if orphaned:
+        names = ", ".join(g.name for g in orphaned)
+        raise HTTPException(409, f"You are the only admin of {names}: make another member admin first")
     group_ids = db.scalars(select(Membership.group_id).where(Membership.user_id == user.id)).all()
     for item in db.scalars(select(Item).where(Item.creator_id == user.id)).all():
         db.delete(item)
@@ -332,6 +354,10 @@ class NicknameIn(BaseModel):
     nickname: str = Field(default="", max_length=100)
 
 
+class AdminIn(BaseModel):
+    is_admin: bool
+
+
 class CategoryIn(BaseModel):
     name: str = Field(min_length=1, max_length=50)
     color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
@@ -346,7 +372,7 @@ def list_groups(request: Request, user: User = Depends(current_user), db: Sessio
 @router.post("/groups")
 def create_group(data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = Group(name=data.name.strip(), description=data.description.strip(), auto_list=data.auto_list, edit_policy=data.edit_policy)
-    group.memberships.append(Membership(user=user))
+    group.memberships.append(Membership(user=user, is_admin=True))
     db.add(group)
     db.commit()
     return group_json(group, str(request.base_url))
@@ -359,7 +385,7 @@ def read_group(group_id: IdPath, request: Request, user: User = Depends(current_
 
 @router.patch("/groups/{group_id}")
 def update_group(group_id: IdPath, data: GroupPatch, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    group = get_group(db, group_id, user)
+    group = get_admin_group(db, group_id, user)
     if data.name is not None:
         group.name = data.name.strip()
     if data.description is not None:
@@ -375,7 +401,7 @@ def update_group(group_id: IdPath, data: GroupPatch, request: Request, user: Use
 @router.post("/groups/{group_id}/invite")
 def regenerate_invite(group_id: IdPath, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Replace the invite link: the previous one stops working at once."""
-    group = get_group(db, group_id, user)
+    group = get_admin_group(db, group_id, user)
     group.invite_token = new_invite_token()
     db.commit()
     return group_json(group, str(request.base_url))
@@ -390,6 +416,33 @@ def update_nickname(group_id: IdPath, data: NicknameIn, user: User = Depends(cur
     return member_json(membership)
 
 
+@router.patch("/groups/{group_id}/members/{user_id}")
+def set_admin(group_id: IdPath, user_id: IdPath, data: AdminIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Admins promote members to admin or remove the role (their own included), as long as one admin remains."""
+    group = get_admin_group(db, group_id, user)
+    membership = db.get(Membership, (group_id, user_id))
+    if not membership:
+        raise HTTPException(404, "Member not found")
+    if not data.is_admin and membership.is_admin and not any(m.is_admin for m in group.memberships if m.user_id != user_id):
+        raise HTTPException(409, "A group needs at least one admin")
+    membership.is_admin = data.is_admin
+    db.commit()
+    return member_json(membership)
+
+
+@router.get("/join/{token}")
+def invite_preview(token: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What an invite link leads to, without joining: clients ask before calling POST."""
+    group = invited_group(db, token)
+    return {
+        "id": group.id,
+        "name": group.name,
+        "description": group.description,
+        "member_count": len(group.memberships),
+        "is_member": db.get(Membership, (group.id, user.id)) is not None,
+    }
+
+
 @router.post("/join/{token}")
 def join(token: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return group_json(join_group(db, token, user), str(request.base_url))
@@ -397,7 +450,7 @@ def join(token: str, request: Request, user: User = Depends(current_user), db: S
 
 @router.post("/groups/{group_id}/categories")
 def create_category(group_id: IdPath, data: CategoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    get_group(db, group_id, user)
+    get_admin_group(db, group_id, user)
     category = Category(group_id=group_id, name=data.name.strip(), color=data.color.lower())
     db.add(category)
     db.commit()

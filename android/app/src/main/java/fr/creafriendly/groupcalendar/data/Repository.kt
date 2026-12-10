@@ -35,8 +35,8 @@ val ApiJson = Json {
     encodeDefaults = true
 }
 
-/** HTTP error from the server, with the FastAPI "detail" message when there is one. */
-class ApiException(val code: Int, message: String?) : Exception(message)
+/** HTTP error from the server, with the FastAPI "detail" message when there is one, and Retry-After (seconds) on 429. */
+class ApiException(val code: Int, message: String?, val retryAfter: Int? = null) : Exception(message)
 
 /** No network and nothing cached for this request. */
 class OfflineException : Exception("offline")
@@ -94,7 +94,7 @@ class Repository(context: Context) {
             client.newCall(builder.method(method, payload).build()).execute().use { res ->
                 val text = res.body?.string().orEmpty()
                 offline = false
-                if (!res.isSuccessful) throw ApiException(res.code, detail(text))
+                if (!res.isSuccessful) throw ApiException(res.code, detail(text), res.header("Retry-After")?.toIntOrNull())
                 text
             }
         } catch (e: IOException) {
@@ -135,6 +135,10 @@ class Repository(context: Context) {
         return json.decodeFromString(send("POST", "/api/auth/register", jsonBody(payload.toString())))
     }
 
+    suspend fun deleteAccount() {
+        send("DELETE", "/api/me")
+    }
+
     suspend fun me(): User = cachedGet<User>("/api/me", "me").also { saveUser(it) }
 
     suspend fun updateMe(firstName: String, language: String): User {
@@ -172,7 +176,12 @@ class Repository(context: Context) {
         send("PATCH", "/api/groups/$groupId/me", jsonBody(buildJsonObject { put("nickname", nickname) }.toString()))
     }
 
+    suspend fun invitePreview(token: String): InvitePreview = json.decodeFromString(send("GET", "/api/join/$token"))
+
     suspend fun join(token: String): Group = json.decodeFromString(send("POST", "/api/join/$token"))
+
+    /** A new invite link: the previous one stops working. */
+    suspend fun regenerateInvite(groupId: Int): Group = json.decodeFromString(send("POST", "/api/groups/$groupId/invite"))
 
     suspend fun createCategory(groupId: Int, name: String, color: String) {
         send("POST", "/api/groups/$groupId/categories", jsonBody(buildJsonObject { put("name", name); put("color", color) }.toString()))

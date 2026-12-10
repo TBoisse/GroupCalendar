@@ -65,6 +65,7 @@ import fr.creafriendly.groupcalendar.AppViewModel
 import fr.creafriendly.groupcalendar.data.Group
 import fr.creafriendly.groupcalendar.data.ItemBody
 import fr.creafriendly.groupcalendar.data.Occurrence
+import fr.creafriendly.groupcalendar.data.Validation
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -277,6 +278,7 @@ class ItemForm private constructor(val source: Occurrence?) {
      * Other kinds, when the group's auto list option is on: a line starting with a marker continues on Enter.
      */
     fun changeDescription(new: TextFieldValue, autoList: Boolean) {
+        if (new.text.length > Validation.ITEM_DESCRIPTION_MAX && new.text.length > description.text.length) return
         val old = description
         val text = old.text
         val (selStart, selEnd) = old.selection.min to old.selection.max

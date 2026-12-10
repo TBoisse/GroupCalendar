@@ -45,6 +45,10 @@ document.addEventListener("submit", async (e) => {
     const button = form.querySelector("button:not([type])");
     button.disabled = true;
     try {
+      // the only admin of a group names its new admin before leaving
+      for (const select of form.querySelectorAll("[data-successor]")) {
+        await api("PATCH", `/api/groups/${select.dataset.successor}/members/${select.value}`, { is_admin: true });
+      }
       await api("DELETE", "/api/me");
     } catch {
       button.disabled = false;

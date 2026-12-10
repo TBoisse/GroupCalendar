@@ -22,6 +22,7 @@ import fr.creafriendly.groupcalendar.ui.AuthScreen
 import fr.creafriendly.groupcalendar.ui.CalendarScreen
 import fr.creafriendly.groupcalendar.ui.GroupCalendarTheme
 import fr.creafriendly.groupcalendar.ui.GroupsScreen
+import fr.creafriendly.groupcalendar.ui.InviteDialog
 import fr.creafriendly.groupcalendar.ui.LocalStrings
 import fr.creafriendly.groupcalendar.ui.ProfileScreen
 import fr.creafriendly.groupcalendar.ui.SettingsScreen
@@ -69,6 +70,7 @@ fun App(vm: AppViewModel) {
                     is Screen.Settings -> SettingsScreen(vm, screen.groupId)
                 }
             }
+            vm.invite?.let { (_, preview) -> InviteDialog(preview, vm::answerInvite) }
         }
     }
 }

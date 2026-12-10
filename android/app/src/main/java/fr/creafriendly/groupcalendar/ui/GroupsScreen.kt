@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import fr.creafriendly.groupcalendar.AppViewModel
 import fr.creafriendly.groupcalendar.Screen
 import fr.creafriendly.groupcalendar.data.Group
+import fr.creafriendly.groupcalendar.data.InvitePreview
+import fr.creafriendly.groupcalendar.data.Validation
 
 @Composable
 fun GroupsScreen(vm: AppViewModel) {
@@ -170,7 +173,7 @@ private fun NewGroupDialog(onDismiss: () -> Unit, onCreate: (String, String, Str
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(name, { name = it.take(100) }, label = { Text(s("name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(description, { description = it }, label = { Text(s("description")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it.take(Validation.GROUP_DESCRIPTION_MAX) }, label = { Text(s("description")) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 Column {
                     Label(s("who_can_edit"))
                     Select(policy, listOf("all" to s("edit_policy_all"), "creator" to s("edit_policy_creator")), { policy = it }, Modifier.fillMaxWidth())
@@ -194,5 +197,29 @@ private fun JoinDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
         text = { OutlinedTextField(link, { link = it }, label = { Text(s("invite_link")) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
         confirmButton = { TextButton(onClick = { onJoin(link) }, enabled = inviteToken(link).isNotEmpty()) { Text(s("join")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s("cancel")) } },
+    )
+}
+
+/** Opened from an invite link: says which group it is and joins only if the user agrees. */
+@Composable
+fun InviteDialog(preview: InvitePreview, onAnswer: (Boolean) -> Unit) {
+    val s = LocalStrings.current
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        containerColor = Color.White,
+        title = {
+            Column {
+                Text(s("join_prompt"), fontSize = 14.sp, color = Palette.Stone500)
+                Text(preview.name)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (preview.description.isNotEmpty()) Text(preview.description, fontSize = 14.sp, maxLines = 4)
+                Text(s(if (preview.memberCount > 1) "member_many" else "member_one", "n" to preview.memberCount), fontSize = 13.sp, color = Palette.Stone500)
+            }
+        },
+        confirmButton = { Button(onClick = { onAnswer(true) }) { Text(s("join_button")) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(s("cancel")) } },
     )
 }

@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.creafriendly.groupcalendar.data.ApiException
 import fr.creafriendly.groupcalendar.data.AuthResponse
+import fr.creafriendly.groupcalendar.data.InvitePreview
 import fr.creafriendly.groupcalendar.data.OfflineException
 import fr.creafriendly.groupcalendar.data.Repository
 import fr.creafriendly.groupcalendar.data.User
@@ -45,6 +46,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val offline: Boolean get() = repo.offline
 
     private var pendingInvite: String? = null
+
+    /** An invite link waiting for the user to confirm (or cancel) joining. */
+    var invite by mutableStateOf<Pair<String, InvitePreview>?>(null)
+        private set
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -81,10 +86,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         stack.clear()
         stack.add(Screen.Groups)
         Reminders.refresh(getApplication())
-        pendingInvite?.let { pendingInvite = null; join(it) }
+        pendingInvite?.let { pendingInvite = null; previewInvite(it) }
     }
 
     fun logout() {
+        invite = null
         Reminders.stop(getApplication())
         repo.clearSession()
         user = null
@@ -100,9 +106,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
-    /** Opened from an invite link: join now, or right after signing in. */
+    /** Opened from an invite link: ask to join now, or right after signing in. Opening a link never joins by itself. */
     fun openInvite(token: String) {
-        if (user == null) pendingInvite = token else join(token)
+        if (user == null) pendingInvite = token else previewInvite(token)
+    }
+
+    private fun previewInvite(token: String) = launch {
+        val preview = repo.invitePreview(token)
+        if (preview.isMember) openGroup(preview.id) else invite = token to preview
+    }
+
+    fun answerInvite(accept: Boolean) {
+        val token = invite?.first ?: return
+        invite = null
+        if (accept) join(token)
+    }
+
+    /** Deletes the account on the server, then forgets it on this phone. */
+    fun deleteAccount(onError: () -> Unit) = launch(onError = { onError() }) {
+        repo.deleteAccount()
+        logout()
     }
 
     /** Opened from a reminder. */

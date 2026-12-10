@@ -25,6 +25,16 @@ data class Member(
     val displayName: String = "",
 )
 
+/** GET /api/join/{token}: the invited group, before joining it. */
+@Serializable
+data class InvitePreview(
+    val id: Int,
+    val name: String,
+    val description: String = "",
+    val memberCount: Int = 0,
+    val isMember: Boolean = false,
+)
+
 @Serializable
 data class Category(val id: Int, val name: String, val color: String)
 
