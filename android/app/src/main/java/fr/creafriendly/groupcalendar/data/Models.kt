@@ -23,6 +23,7 @@ data class Member(
     val photoUrl: String? = null,
     val nickname: String? = null,
     val displayName: String = "",
+    val isAdmin: Boolean = false,
 )
 
 /** GET /api/join/{token}: the invited group, before joining it. */

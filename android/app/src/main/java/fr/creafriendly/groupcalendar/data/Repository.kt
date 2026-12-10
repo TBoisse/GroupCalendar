@@ -176,6 +176,16 @@ class Repository(context: Context) {
         send("PATCH", "/api/groups/$groupId/me", jsonBody(buildJsonObject { put("nickname", nickname) }.toString()))
     }
 
+    /** Admins only: promote a member or remove the role (the server keeps at least one admin). */
+    suspend fun setAdmin(groupId: Int, userId: Int, admin: Boolean) {
+        send("PATCH", "/api/groups/$groupId/members/$userId", jsonBody(buildJsonObject { put("is_admin", admin) }.toString()))
+    }
+
+    /** Admins only: remove another member from the group. */
+    suspend fun removeMember(groupId: Int, userId: Int) {
+        send("DELETE", "/api/groups/$groupId/members/$userId")
+    }
+
     suspend fun invitePreview(token: String): InvitePreview = json.decodeFromString(send("GET", "/api/join/$token"))
 
     suspend fun join(token: String): Group = json.decodeFromString(send("POST", "/api/join/$token"))

@@ -5,11 +5,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import fr.creafriendly.groupcalendar.data.ApiJson
 import fr.creafriendly.groupcalendar.data.Group
 import fr.creafriendly.groupcalendar.data.InvitePreview
+import fr.creafriendly.groupcalendar.data.Member
 import fr.creafriendly.groupcalendar.data.Occurrence
 import fr.creafriendly.groupcalendar.data.SavedRange
 import fr.creafriendly.groupcalendar.data.Validation
 import fr.creafriendly.groupcalendar.data.mergeRanges
 import fr.creafriendly.groupcalendar.ui.ItemForm
+import fr.creafriendly.groupcalendar.ui.groupsNeedingAdmin
 import fr.creafriendly.groupcalendar.ui.inviteToken
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -165,5 +167,24 @@ class LogicTest {
     fun invitePreview() {
         val p = ApiJson.decodeFromString<InvitePreview>("""{"id":4,"name":"Famille","description":"","member_count":3,"is_member":false}""")
         assertEquals(InvitePreview(4, "Famille", "", 3, false), p)
+    }
+
+    @Test
+    fun memberAdminFlag() {
+        val g = ApiJson.decodeFromString<Group>(groupJson.replace("\"display_name\":\"Nana\"", "\"display_name\":\"Nana\",\"is_admin\":true"))
+        assertTrue(g.members.single().isAdmin)
+        assertFalse(ApiJson.decodeFromString<Group>(groupJson).members.single().isAdmin)  // older servers: not admin
+    }
+
+    @Test
+    fun groupsNeedingAdminOnAccountDeletion() {
+        fun m(id: Int, admin: Boolean) = Member(id, "$id@x.fr", isAdmin = admin)
+        val groups = listOf(
+            Group(1, "only admin, others", members = listOf(m(1, true), m(2, false))),
+            Group(2, "alone", members = listOf(m(1, true))),
+            Group(3, "two admins", members = listOf(m(1, true), m(2, true))),
+            Group(4, "not admin", members = listOf(m(1, false), m(2, true))),
+        )
+        assertEquals(listOf(1), groupsNeedingAdmin(groups, 1).map { it.id })
     }
 }

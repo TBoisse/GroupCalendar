@@ -24,10 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -70,6 +73,8 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
     var group by remember { mutableStateOf<Group?>(null) }
     var reload by remember { mutableStateOf(0) }
     var shownMember by remember { mutableStateOf<Member?>(null) }
+    // An action on a member waiting for confirmation: (question, button label, action)
+    var confirm by remember { mutableStateOf<Triple<String, String, suspend () -> Unit>?>(null) }
     val readOnly = vm.offline
 
     LaunchedEffect(reload, vm.refreshTick) { vm.launch { group = vm.repo.group(groupId) } }
@@ -89,17 +94,22 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
     ) { padding ->
         val g = group ?: return@Scaffold
         val me = g.members.firstOrNull { it.id == vm.user?.id }
+        // Only the group admins change its settings; everyone keeps their nickname, notifications and the invite link
+        val admin = me?.isAdmin == true
+        val manage = admin && !readOnly
         Column(
             Modifier.padding(padding).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             key(g) {
+                if (!admin) Text(s("admin_only_note"), fontSize = 14.sp, color = Palette.Stone500)
+
                 Section(s("details")) {
                     var name by remember { mutableStateOf(g.name) }
                     var description by remember { mutableStateOf(g.description) }
-                    OutlinedTextField(name, { name = it.take(100) }, label = { Text(s("name")) }, singleLine = true, enabled = !readOnly, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(description, { description = it.take(Validation.GROUP_DESCRIPTION_MAX) }, label = { Text(s("description")) }, minLines = 2, enabled = !readOnly, modifier = Modifier.fillMaxWidth())
-                    if (!readOnly) Button(onClick = {
+                    OutlinedTextField(name, { name = it.take(100) }, label = { Text(s("name")) }, singleLine = true, enabled = manage, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(description, { description = it.take(Validation.GROUP_DESCRIPTION_MAX) }, label = { Text(s("description")) }, minLines = 2, enabled = manage, modifier = Modifier.fillMaxWidth())
+                    if (manage) Button(onClick = {
                         saved { vm.repo.updateGroup(g.id, buildJsonObject { put("name", name.trim()); put("description", description.trim()) }) }
                     }, enabled = name.isNotBlank()) { Text(s("save")) }
                 }
@@ -108,7 +118,7 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                     Select(
                         g.editPolicy, listOf("all" to s("edit_policy_all"), "creator" to s("edit_policy_creator")),
                         { policy -> saved { vm.repo.updateGroup(g.id, buildJsonObject { put("edit_policy", policy) }) } },
-                        Modifier.fillMaxWidth(), enabled = !readOnly,
+                        Modifier.fillMaxWidth(), enabled = manage,
                     )
                 }
 
@@ -116,7 +126,7 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(s("auto_list_enable"), Modifier.weight(1f), fontSize = 14.sp)
                         Switch(
-                            checked = g.autoList, enabled = !readOnly,
+                            checked = g.autoList, enabled = manage,
                             onCheckedChange = { on -> saved { vm.repo.updateGroup(g.id, buildJsonObject { put("auto_list", on) }) } },
                             colors = SwitchDefaults.colors(checkedTrackColor = Palette.Contrast, checkedThumbColor = Color.White),
                         )
@@ -168,7 +178,7 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                             Text(" " + s("share"))
                         }
                     }
-                    if (!readOnly) {
+                    if (manage) {
                         var askRegenerate by remember { mutableStateOf(false) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(s("invite_regenerate_sub"), Modifier.weight(1f), fontSize = 13.sp, color = Palette.Stone500)
@@ -186,22 +196,55 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                     }
                 }
 
-                Section(s("members")) {
+                Section(s("members"), s("members_admin_sub")) {
+                    val adminCount = g.members.count { it.isAdmin }
                     Column {
                         g.members.forEachIndexed { i, m ->
                             if (i > 0) HorizontalDivider(color = Palette.Stone100)
-                            Row(
-                                Modifier.fillMaxWidth().clickable { shownMember = m }.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                MemberAvatar(m, 40.dp)
-                                Column {
-                                    Row {
-                                        Text(m.displayName, fontWeight = FontWeight.Medium)
-                                        if (m.id == vm.user?.id) Text(" (${s("you")})", color = Palette.Stone500, fontSize = 14.sp)
+                            val isMe = m.id == vm.user?.id
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.weight(1f).clickable { shownMember = m }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    MemberAvatar(m, 40.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Row {
+                                            Text(m.displayName, fontWeight = FontWeight.Medium)
+                                            if (isMe) Text(" (${s("you")})", color = Palette.Stone500, fontSize = 14.sp)
+                                        }
+                                        if (m.nickname != null) Text(m.firstName, color = Palette.Stone500, fontSize = 14.sp)
                                     }
-                                    if (m.nickname != null) Text(m.firstName, color = Palette.Stone500, fontSize = 14.sp)
+                                    if (m.isAdmin) AdminBadge()
+                                }
+                                // The last admin keeps the role; an admin cannot remove themselves
+                                val canToggle = !(m.isAdmin && adminCount == 1)
+                                if (manage && (canToggle || !isMe)) {
+                                    var menu by remember { mutableStateOf(false) }
+                                    Box {
+                                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
+                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            if (canToggle) DropdownMenuItem(
+                                                text = { Text(s(if (m.isAdmin) "admin_remove" else "admin_make")) },
+                                                onClick = {
+                                                    menu = false
+                                                    val action: suspend () -> Unit = { vm.repo.setAdmin(g.id, m.id, !m.isAdmin) }
+                                                    if (isMe) confirm = Triple(s("admin_remove_self_confirm"), s("admin_remove"), action)
+                                                    else saved(action)
+                                                },
+                                            )
+                                            if (!isMe) DropdownMenuItem(
+                                                text = { Text(s("member_remove"), color = Palette.Red) },
+                                                onClick = {
+                                                    menu = false
+                                                    confirm = Triple(s("member_remove_confirm", "name" to m.displayName), s("member_remove")) {
+                                                        vm.repo.removeMember(g.id, m.id)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -209,15 +252,33 @@ fun SettingsScreen(vm: AppViewModel, groupId: Int) {
                 }
 
                 Section(s("colors"), s("colors_sub")) {
-                    g.categories.forEach { c -> CategoryRow(vm, c, readOnly) { reload++ } }
-                    if (!readOnly) NewCategoryRow { name, color -> saved { vm.repo.createCategory(g.id, name, color) } }
+                    g.categories.forEach { c -> CategoryRow(vm, c, !manage) { reload++ } }
+                    if (manage) NewCategoryRow { name, color -> saved { vm.repo.createCategory(g.id, name, color) } }
                 }
             }
         }
     }
 
     shownMember?.let { MemberDialog(it) { shownMember = null } }
+    confirm?.let { (question, label, action) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            containerColor = Color.White,
+            text = { Text(question) },
+            confirmButton = {
+                TextButton(onClick = { confirm = null; saved(action) }, colors = ButtonDefaults.textButtonColors(contentColor = Palette.Red)) { Text(label) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(s("cancel")) } },
+        )
+    }
 }
+
+@Composable
+private fun AdminBadge() = Text(
+    LocalStrings.current("admin"),
+    Modifier.clip(RoundedCornerShape(50)).background(Palette.Primary).padding(horizontal = 8.dp, vertical = 2.dp),
+    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.Contrast,
+)
 
 @Composable
 private fun ColorSwatch(color: String, enabled: Boolean, onClick: () -> Unit) {

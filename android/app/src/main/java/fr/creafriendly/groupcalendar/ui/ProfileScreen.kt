@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.creafriendly.groupcalendar.AppViewModel
 import fr.creafriendly.groupcalendar.Reminders
+import fr.creafriendly.groupcalendar.data.Group
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -160,31 +162,52 @@ private fun SignOutDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     )
 }
 
-/** Deletion is only possible once the confirmation word (SUPPRIMER, DELETE, ELIMINAR) is typed. */
+/** Groups the user is the only admin of while others remain: one of them must be named admin first. */
+fun groupsNeedingAdmin(groups: List<Group>, userId: Int): List<Group> = groups.filter { g ->
+    g.members.size > 1 && g.members.any { it.id == userId && it.isAdmin } && g.members.none { it.id != userId && it.isAdmin }
+}
+
+/**
+ * Deletion is only possible once the confirmation word (SUPPRIMER, DELETE, ELIMINAR) is typed,
+ * and a new admin is picked for each group the user is the only admin of.
+ */
 @Composable
 private fun DeleteAccountDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val s = LocalStrings.current
     val word = s("delete_account_word")
+    val userId = vm.user?.id ?: return
     var typed by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var successions by remember { mutableStateOf<List<Group>?>(null) }
+    val successors = remember { mutableStateMapOf<Int, Int>() }
+    LaunchedEffect(Unit) { vm.launch(onError = { onDismiss() }) { successions = groupsNeedingAdmin(vm.repo.groups(), userId) } }
+    val ready = successions?.all { it.id in successors } == true
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Color.White,
         title = { Text(s("delete_account")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(s("delete_account_warning"), fontSize = 14.sp, color = Palette.Stone500)
                 OutlinedTextField(
                     typed, { typed = it.take(30) }, label = { Text(s("delete_account_type", "word" to word)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 )
+                successions.orEmpty().forEach { g ->
+                    Column {
+                        Label(s("delete_account_successor", "group" to g.name))
+                        val options = listOf<Int?>(null).map { it to s("delete_account_successor_pick") } +
+                            g.members.filter { it.id != userId }.map { it.id to it.displayName }
+                        Select(successors[g.id], options, { id -> if (id == null) successors.remove(g.id) else successors[g.id] = id }, Modifier.fillMaxWidth(), enabled = !busy)
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { busy = true; vm.deleteAccount(onError = { busy = false }) },
-                enabled = !busy && typed.trim() == word,
+                onClick = { busy = true; vm.deleteAccount(successors.toMap(), onError = { busy = false }) },
+                enabled = !busy && ready && typed.trim() == word,
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.Red, contentColor = Color.White),
             ) { Text(s("delete_account")) }
         },

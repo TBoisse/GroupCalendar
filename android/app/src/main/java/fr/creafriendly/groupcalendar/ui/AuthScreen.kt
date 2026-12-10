@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import fr.creafriendly.groupcalendar.AppViewModel
 import fr.creafriendly.groupcalendar.data.ApiException
 import fr.creafriendly.groupcalendar.data.Validation
+import fr.creafriendly.groupcalendar.isSuspended
 
 private val Green = Color(0xFF15803D)
 private val StrengthColors = listOf(Color(0xFFEF4444), Color(0xFFFBBF24), Color(0xFF16A34A))
@@ -76,6 +77,7 @@ fun AuthScreen(vm: AppViewModel) {
                 busy = false
                 error = when (e.code) {
                     401 -> s("error_credentials")
+                    403 -> if (isSuspended(e)) s("error_suspended") else throw e
                     409 -> s("error_email_taken")
                     422 -> s(if (register) "error_password_weak" else "error_credentials")
                     429 -> s("error_too_many", "minutes" to ((e.retryAfter ?: 900) + 59) / 60)

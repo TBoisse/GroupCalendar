@@ -23,6 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.IOException
 
+/** A suspended account: every request answers 403 with this message, and signing in is refused. */
+fun isSuspended(e: ApiException) = e.code == 403 && e.message == "This account is suspended"
+
 sealed interface Screen {
     data object Groups : Screen
     data object Profile : Screen
@@ -122,8 +125,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (accept) join(token)
     }
 
-    /** Deletes the account on the server, then forgets it on this phone. */
-    fun deleteAccount(onError: () -> Unit) = launch(onError = { onError() }) {
+    /** Deletes the account once a new admin is named in each group the user is the only admin of. */
+    fun deleteAccount(successors: Map<Int, Int>, onError: () -> Unit) = launch(onError = { onError() }) {
+        successors.forEach { (groupId, userId) -> repo.setAdmin(groupId, userId, true) }
         repo.deleteAccount()
         logout()
     }
@@ -147,7 +151,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showError(e: Throwable) {
         when (e) {
-            is ApiException -> if (e.code == 401) logout() else toast(e.message ?: strings("error_generic"))
+            is ApiException -> when {
+                e.code == 401 -> logout()
+                isSuspended(e) -> { logout(); toast(strings("error_suspended")) }
+                else -> toast(e.message ?: strings("error_generic"))
+            }
             is OfflineException -> toast(strings("offline_no_data"))
             is IOException -> toast(strings("error_network"))
             else -> toast(strings("error_generic"))
